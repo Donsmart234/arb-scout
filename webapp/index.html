@@ -392,8 +392,8 @@ function renderRecap() {
   h += bets.map(b => {
     const [lab, cls] = betState(b);
     const books = b.legs.map(l => badge(l.book)).join("");
-    const res = b.status === "open" ? `<span>Min. profit</span><b>${signed(b.worst)}</b>`
-      : `<span>${b.status === "void" ? "Refunded" : "Result · " + esc(b.legs[b.won].pick)}</span><b class="${b.profit > 0 ? "g" : b.profit < 0 ? "r" : ""}">${signed(b.profit)}</b>`;
+    const res = b.status === "open" ? `<span>Min. profit${["football", "mma", "basketball"].includes(b.sport) ? " · auto-settles" : ""}</span><b>${signed(b.worst)}</b>`
+      : `<span>${b.status === "void" ? "Refunded" : "Result · " + esc(b.legs[b.won].pick)}${b.score ? " · " + esc(b.score) : ""}${b.auto ? " · auto" : ""}</span><b class="${b.profit > 0 ? "g" : b.profit < 0 ? "r" : ""}">${signed(b.profit)}</b>`;
     return `<div class="bet" data-id="${b.id}"><div class="bt"><b>${esc(noEmoji(b.title))}</b><span class="st ${cls}">${lab}</span></div>
       <div class="bm">${books}<span>${ngn(b.total_ngn)} staked${b.start ? " · " + when(b.start) : ""}</span></div>
       <div class="bp">${res}</div></div>`;
@@ -406,7 +406,8 @@ function openBet(id) {
   const b = (S.bets || []).find(x => x.id === id); if (!b) return;
   betId = id;
   $("bsTitle").textContent = noEmoji(b.title);
-  $("bsSub").textContent = `${ngn(b.total_ngn)} staked. Which side won?`;
+  $("bsSub").textContent = `${ngn(b.total_ngn)} staked. ` + (["football", "mma", "basketball"].includes(b.sport) && b.status === "open"
+    ? "It settles itself from the final score. Pick a result only if you need to now." : "Which side won?");
   $("bsOpts").innerHTML = b.legs.map((l, i) => `<button class="btn opt ${b.won === i ? "sel" : ""}" data-r="${i}">${badge(l.book)}<span>${esc(l.pick)} won</span><em>${signed(l.payout_ngn - b.total_ngn)}</em></button>`).join("")
     + `<button class="btn opt" data-r="void"><span>Void / refunded</span><em style="color:var(--t2)">₦0</em></button>`
     + (b.status !== "open" ? `<button class="btn opt" data-r="open"><span>Mark as open again</span></button>` : "");
