@@ -60,7 +60,7 @@ def test_api_owner_only(monkeypatch):
             rs = await (await c.get("/api/relay-setup", headers=hdr)).json()
             assert "relay.sh" in rs["cmd"] and "ARB_TOKEN=" in rs["cmd"]
             sh = await (await c.get("/relay.sh")).text()
-            assert "remote_fetch.py --only Stake,SportyBet,Bet9ja" in sh and "ARB_TOKEN" in sh
+            assert "remote_fetch.py --only Stake,SportyBet,Bet9ja,1xBet" in sh and "ARB_TOKEN" in sh
             j = await (await c.post("/api/scan", json={}, headers=hdr)).json()
             assert j["ok"] and "arbscout scan" in j["lines"][0]["x"]
             for _ in range(100):
