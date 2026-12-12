@@ -6,7 +6,7 @@ from html import escape as esc
 
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 import fmt
 import gh
@@ -503,13 +503,63 @@ async def on_quick(q, ctx, state, scanner, what):
         await send_deals(ctx.bot, state, scanner, chat_id)
     elif what == "bank":
         await q.answer()
-        await ctx.bot.send_message(chat_id, f"💰 Bank: <code>{fmt.naira(float(state['bank']))}</code>\n"
-                                            "Send /bank with the new amount, e.g. /bank <code>70000</code>", **HTML)
+        ctx.application.bot_data["await_bank"] = (chat_id, q.message.message_id)
+        await edit_or_send(ctx.bot, chat_id, q.message.message_id, bank_prompt(state), bank_kb())
+    elif what == "home":
+        await q.answer()
+        ctx.application.bot_data.pop("await_bank", None)
+        await edit_or_send(ctx.bot, chat_id, q.message.message_id, welcome_text(state, scanner), welcome_kb())
+    elif what.startswith("bank="):
+        await q.answer()
+        await apply_bank(ctx, state, scanner, chat_id, q.message.message_id, float(what[5:]))
     elif what == "books":
         await q.answer()
         await ctx.bot.send_message(chat_id, books_text(state, scanner), **HTML)
     else:
         await q.answer()
+
+
+BANK_PRESETS = (5_000, 10_000, 20_000, 50_000, 100_000)
+
+
+def bank_prompt(state, err: str = "") -> str:
+    return (f"💰 <b>Your bank</b> is <code>{fmt.naira(float(state['bank']))}</code>\n\n"
+            "Tap an amount, or just <b>type</b> the new amount in naira (e.g. <code>15000</code>)."
+            + (f"\n\n⚠️ {err}" if err else ""))
+
+
+def bank_kb() -> InlineKeyboardMarkup:
+    btns = [InlineKeyboardButton(f"₦{v // 1000:g}k", callback_data=f"go:bank={v}") for v in BANK_PRESETS]
+    return InlineKeyboardMarkup([btns[:3], btns[3:], [InlineKeyboardButton("❌ Cancel", callback_data="go:home")]])
+
+
+async def apply_bank(ctx, state, scanner, chat_id, message_id, v: float):
+    ctx.application.bot_data.pop("await_bank", None)
+    state["bank"] = v
+    await state.save()
+    await edit_or_send(ctx.bot, chat_id, message_id,
+                       f"✅ <b>Bank set to {fmt.naira(v)}</b>\n<i>Every deal is now worked out for this amount.</i>\n\n"
+                       + welcome_text(state, scanner), welcome_kb())
+
+
+async def on_text(update: Update, ctx):
+    """Typed amount after tapping 💰 Set bank. Anything else is ignored."""
+    pending = ctx.application.bot_data.get("await_bank")
+    if not pending or not await guard(update, ctx):
+        return
+    state, scanner = ctx_objs(ctx)
+    chat_id, prompt_id = pending
+    if update.effective_chat.id != chat_id:
+        return
+    raw = (update.effective_message.text or "").lower().replace("₦", "").replace(",", "").replace("naira", "").strip()
+    mult = 1000 if raw.endswith("k") else 1
+    v = _num(raw.rstrip("k").strip())
+    await tidy_delete(ctx.bot, chat_id, update.effective_message.message_id)
+    if v is None or not (100 <= v * mult <= 100_000_000):
+        await edit_or_send(ctx.bot, chat_id, prompt_id, bank_prompt(state, "That doesn't look like an amount. Try e.g. 15000."),
+                           bank_kb())
+        return
+    await apply_bank(ctx, state, scanner, chat_id, prompt_id, v * mult)
 
 
 def register(app: Application):
@@ -518,6 +568,7 @@ def register(app: Application):
                      ("crypto", crypto_cmd), ("nft", nft_cmd), ("books", books_cmd)):
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(CallbackQueryHandler(on_button))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
 
 
 async def post_init(app: Application):
