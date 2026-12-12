@@ -178,6 +178,25 @@ svg{display:block}
 @keyframes spRun{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 @keyframes spGlow{0%,100%{transform:scale(.85);opacity:.7}50%{transform:scale(1.1);opacity:1}}
 @media (prefers-reduced-motion:reduce){#splash *{animation:none!important;stroke-dashoffset:0!important}}
+.rk{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.rk .kpi b.r{color:#f87171}
+.bet{background:var(--s1);border:1px solid var(--ln);border-radius:14px;padding:12px 14px;margin-bottom:10px;cursor:pointer}
+.bet .bt{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.bet .bt b{font-size:14.5px;font-weight:600;line-height:1.3}
+.bet .bm{display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--t3);font-size:12px}
+.bet .bk{width:20px;height:20px;border-radius:6px}
+.st{flex:none;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;border-radius:6px;padding:3px 7px;border:1px solid var(--ln2);color:var(--t2)}
+.st.open{color:var(--ac2);border-color:rgba(96,165,250,.35);background:rgba(59,130,246,.08)}
+.st.won{color:var(--gn2);border-color:rgba(16,185,129,.3);background:rgba(16,185,129,.08)}
+.st.lost{color:#f87171;border-color:rgba(239,68,68,.3);background:rgba(239,68,68,.08)}
+.bet .bp{display:flex;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:1px solid var(--ln);font-size:13px;color:var(--t2)}
+.bet .bp b{font-family:var(--mono);color:var(--tx)}
+.bet .bp b.g{color:var(--gn2)}.bet .bp b.r{color:#f87171}
+.opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin-bottom:8px}
+.opt .bk{width:24px;height:24px}
+.opt span{flex:1}.opt em{font-style:normal;font-family:var(--mono);font-size:12.5px;color:var(--gn2)}
+.staked{margin-top:16px}
+.staked.done{opacity:.6;pointer-events:none}
 </style>
 </head>
 <body>
@@ -218,7 +237,7 @@ svg{display:block}
       <div class="kpi"><small>Best edge</small><b class="num g" id="kBest">—</b></div>
       <button class="kpi" id="kSrcBtn" style="border:1px solid var(--ln);color:inherit"><small>Sources</small><b class="num" id="kSrc">—</b></button>
     </div>
-    <div class="tabs" id="tabs"><button data-f="all" class="on">All</button><button data-f="sport">Sports</button><button data-f="crypto">Crypto</button></div>
+    <div class="tabs" id="tabs"><button data-f="all" class="on">All</button><button data-f="sport">Sports</button><button data-f="crypto">Crypto</button><button data-f="recap">Recap</button></div>
     <div id="cards"><div class="sk"></div><div class="sk"></div></div>
     <div class="foot">Sorted by start time · Times in WAT<br>Profits are estimates. Odds move, so confirm every price before placing.</div>
   </section>
@@ -237,6 +256,13 @@ svg{display:block}
   <div class="grid" id="presets"></div>
   <div class="inp"><span>₦</span><input id="bankIn" inputmode="decimal" placeholder="Custom amount, e.g. 15k" autocomplete="off"></div>
   <div class="row2"><button class="btn" data-close>Cancel</button><button class="btn pri" id="saveBank">Save</button></div>
+</div></div>
+
+<div class="sheet" id="betSheet"><div class="pane">
+  <div class="grab"></div>
+  <h3 id="bsTitle">Settle bet</h3><p id="bsSub">Which side won?</p>
+  <div id="bsOpts"></div>
+  <div class="row2"><button class="btn" id="bsDel">Delete</button><button class="btn" data-close>Close</button></div>
 </div></div>
 
 <div class="sheet" id="srcSheet"><div class="pane">
@@ -320,6 +346,8 @@ function render() {
   $("kBest").textContent = S.deals.length ? best.toFixed(1) + "%" : "—";
   const on = S.books.filter(b => b.ok).length;
   $("kSrc").textContent = S.books.length ? on + "/" + S.books.length : "—";
+  const ft = document.querySelector(".foot"); if (ft) ft.style.display = filter === "recap" ? "none" : "";
+  if (filter === "recap") return renderRecap();
   const list = S.deals.filter(d => filter === "all" || (filter === "sport" ? !!d.legs : !d.legs));
   const c = $("cards");
   if (!list.length) {
@@ -338,6 +366,58 @@ function render() {
   }).join("");
   c.querySelectorAll(".card").forEach(el => el.onclick = () => { hap(); show(+el.dataset.n); });
 }
+
+function betState(b) {
+  if (b.status === "void") return ["Void", ""];
+  if (b.status === "settled") return b.profit >= 0 ? ["Won", "won"] : ["Lost", "lost"];
+  return ["Open", "open"];
+}
+function renderRecap() {
+  const bets = S.bets || [], done = bets.filter(b => b.status !== "open"), open = bets.filter(b => b.status === "open");
+  const profit = done.reduce((a, b) => a + (b.profit || 0), 0);
+  const staked = bets.reduce((a, b) => a + b.total_ngn, 0);
+  const doneStaked = done.reduce((a, b) => a + b.total_ngn, 0);
+  const pending = open.reduce((a, b) => a + b.worst, 0);
+  const roi = doneStaked ? profit / doneStaked * 100 : 0;
+  let h = `<div class="rk">
+    <div class="kpi"><small>Profit (settled)</small><b class="num ${profit > 0 ? "g" : profit < 0 ? "r" : ""}">${done.length ? signed(profit) : "—"}</b></div>
+    <div class="kpi"><small>ROI</small><b class="num ${roi > 0 ? "g" : roi < 0 ? "r" : ""}">${done.length ? (roi >= 0 ? "+" : "") + roi.toFixed(1) + "%" : "—"}</b></div>
+    <div class="kpi"><small>Total staked</small><b class="num">${bets.length ? ngn(staked) : "—"}</b></div>
+    <div class="kpi"><small>Pending (min.)</small><b class="num">${open.length ? signed(pending) : "—"}</b></div></div>`;
+  if (!bets.length) {
+    $("cards").innerHTML = h + `<div class="empty">${ico("inbox", 30)}<b>No bets recorded</b><div style="font-size:13px;margin-top:4px;color:var(--t3)">Open a deal and tap I staked this.</div></div>`;
+    return;
+  }
+  h += `<div class="sec"><span>${bets.length} bet${bets.length > 1 ? "s" : ""}</span><span>${done.length} settled</span></div>`;
+  h += bets.map(b => {
+    const [lab, cls] = betState(b);
+    const books = b.legs.map(l => badge(l.book)).join("");
+    const res = b.status === "open" ? `<span>Min. profit</span><b>${signed(b.worst)}</b>`
+      : `<span>${b.status === "void" ? "Refunded" : "Result · " + esc(b.legs[b.won].pick)}</span><b class="${b.profit > 0 ? "g" : b.profit < 0 ? "r" : ""}">${signed(b.profit)}</b>`;
+    return `<div class="bet" data-id="${b.id}"><div class="bt"><b>${esc(noEmoji(b.title))}</b><span class="st ${cls}">${lab}</span></div>
+      <div class="bm">${books}<span>${ngn(b.total_ngn)} staked${b.start ? " · " + when(b.start) : ""}</span></div>
+      <div class="bp">${res}</div></div>`;
+  }).join("");
+  $("cards").innerHTML = h;
+  $("cards").querySelectorAll(".bet").forEach(el => el.onclick = () => { hap(); openBet(el.dataset.id); });
+}
+let betId = null;
+function openBet(id) {
+  const b = (S.bets || []).find(x => x.id === id); if (!b) return;
+  betId = id;
+  $("bsTitle").textContent = noEmoji(b.title);
+  $("bsSub").textContent = `${ngn(b.total_ngn)} staked. Which side won?`;
+  $("bsOpts").innerHTML = b.legs.map((l, i) => `<button class="btn opt ${b.won === i ? "sel" : ""}" data-r="${i}">${badge(l.book)}<span>${esc(l.pick)} won</span><em>${signed(l.payout_ngn - b.total_ngn)}</em></button>`).join("")
+    + `<button class="btn opt" data-r="void"><span>Void / refunded</span><em style="color:var(--t2)">₦0</em></button>`
+    + (b.status !== "open" ? `<button class="btn opt" data-r="open"><span>Mark as open again</span></button>` : "");
+  $("bsOpts").querySelectorAll("[data-r]").forEach(x => x.onclick = () => settle(x.dataset.r));
+  $("betSheet").classList.add("on");
+}
+async function settle(r) {
+  try { S = await api("/api/bets/settle", {id: betId, result: /^\d+$/.test(r) ? +r : r}); $("betSheet").classList.remove("on"); render(); hap("ok"); toast(r === "delete" ? "Bet deleted" : "Saved"); }
+  catch (e) { toast("Could not save: " + e.message); hap("error"); }
+}
+$("bsDel").onclick = async () => { if (await ask("Delete this bet from Recap?")) settle("delete"); };
 
 function show(n) {
   const d = S.deals.find(x => x.num === n); if (!d) return back();
@@ -375,8 +455,16 @@ function show(n) {
       <li>${ico("check")}<span>Confirm every price on the site matches. If any has dropped, stop and refresh.</span></li>
       <li>${ico("shield")}<span>Never back both boosted sides on Stake.</span></li>
       <li>${ico("alert")}<span>Not risk-free. Odds move, limits and void rules apply.</span></li></ul>`;
+    const rec = (S.bets || []).some(b => b.title === d.title && b.start === d.start && b.status === "open");
+    h += `<button class="btn pri staked ${rec ? "done" : ""}" id="stakedBtn">${ico("check", 16)}${rec ? "Recorded in Recap" : "I staked this"}</button>`;
   }
   $("detail").innerHTML = h;
+  const sb = $("stakedBtn");
+  if (sb) sb.onclick = async () => {
+    if (!(await ask("Record this bet with the stakes shown? You can settle it in Recap after the match."))) return;
+    try { S = await api("/api/bets", {num: d.num}); hap("ok"); toast("Recorded. Find it in Recap"); show(d.num); }
+    catch (e) { toast(e.message === "already recorded" ? "Already recorded" : "Could not record: " + e.message); hap("error"); }
+  };
   $("detail").querySelectorAll("[data-url]").forEach(b => b.onclick = () => { hap("medium"); tg ? tg.openLink(b.dataset.url) : window.open(b.dataset.url); });
   $("list").classList.remove("on"); $("detail").classList.add("on"); $("dock").style.display = "none"; scrollTo(0, 0);
   if (tg) tg.BackButton.show();
