@@ -88,7 +88,7 @@ def parse_gate(rows):
 
 
 TICKERS = {
-    "Binance": (["https://api.binance.com/api/v3/ticker/24hr", "https://data-api.binance.vision/api/v3/ticker/24hr"],
+    "Binance": (["https://data-api.binance.vision/api/v3/ticker/24hr", "https://api.binance.com/api/v3/ticker/24hr"],
                 parse_binance),
     "Bybit": (["https://api.bybit.com/v5/market/tickers?category=spot"], parse_bybit),
     "OKX": (["https://www.okx.com/api/v5/market/tickers?instType=SPOT"], parse_okx),
@@ -189,7 +189,8 @@ def to_deal(c: dict, bank_usd: float) -> Deal:
                 data=dict(c, qty=qty, profit_usd=profit, bank_usd=bank_usd))
 
 
-async def scan(http, bank_usd: float, min_margin: float, status: dict, max_checks: int = 8, progress=None) -> list[Deal]:
+async def scan(http, bank_usd: float, min_margin: float, status: dict, max_checks: int = 8, progress=None,
+               relay=None) -> list[Deal]:
     books = {}
 
     async def load(ex):
@@ -206,6 +207,20 @@ async def scan(http, bank_usd: float, min_margin: float, status: dict, max_check
                 return
             except Exception as e:  # noqa: BLE001
                 err = e
+        got = relay.http(ex) if relay is not None else None
+        if got:
+            rh, age = got
+            for u in urls:
+                try:
+                    books[ex] = parser(await rh.get(u))
+                except Exception:  # noqa: BLE001
+                    continue
+                from relay import age_text
+                status[ex] = {"ok": True, "status": f"{len(books[ex])} USDT pairs · via relay, {age_text(age)}",
+                              "at": time.time(), "relay_age": age}
+                if progress:
+                    progress.done(ex, "ok", len(books[ex]), f"pairs · via relay, {age_text(age)}")
+                return
         status[ex] = {"ok": False, "status": f"blocked/failed: {type(err).__name__} {str(err)[:60]}",
                       "at": time.time()}
         if progress:

@@ -17,6 +17,12 @@ services:
         sync: false
       - key: OWNER_CHAT_ID
         sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: GH_DISPATCH_TOKEN
+        sync: false
       - key: BANK_NGN
         value: "70000"
       - key: MIN_MARGIN

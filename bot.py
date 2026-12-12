@@ -9,6 +9,7 @@ from telegram.constants import ParseMode
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
 
 import fmt
+import gh
 from progress import LiveMessage, Progress
 from state import mark_sent, should_alert
 
@@ -114,6 +115,9 @@ async def run_and_alert(bot, state, scanner, announce_chat=None) -> dict:
     """Full scan + alerts for new/improved deals. Used by /scan (with a live loading message in
     `announce_chat`) and by POST /scan from cron (no loading message, only results)."""
     live = prog = None
+    asked_relay = False
+    if announce_chat is not None and gh.enabled() and scanner.relay.stale(scanner.relay_needed() or ()):
+        asked_relay = await gh.dispatch()   # never from POST /scan (the workflow itself calls that)
     if announce_chat is not None:
         prog = Progress("🔎 Scanning…", scanner.source_names(state))
         msg = await bot.send_message(announce_chat, prog.text(), parse_mode=ParseMode.HTML)
@@ -126,7 +130,11 @@ async def run_and_alert(bot, state, scanner, announce_chat=None) -> dict:
             await live.finish(f"⛔ <b>Scan failed</b> · {esc(type(e).__name__)}\n<i>/books shows source status.</i>")
         raise
     if live:
-        await live.finish(summary_text(scanner, prog, summary))
+        text = summary_text(scanner, prog, summary)
+        if asked_relay:
+            text += ("\n<i>🔁 Asked GitHub for fresh relay data; it lands in ~3 min and the follow-up scan "
+                     "alerts anything new.</i>")
+        await live.finish(text)
     sent = 0
     for d in scanner.deals:
         thr = float(state["min"]) if d.kind in ("sport", "boost") else d.margin
@@ -165,6 +173,9 @@ def summary_text(scanner, prog, summary) -> str:
     lines += ["", f"Sources ✅ {len(ok)}" + (f" · ⚠️ {len(bad)}" if bad else "")]
     if bad:
         lines.append(f"<i>Blocked / no data: {esc(', '.join(bad))}</i>")
+    relay = (summary or {}).get("relay") or getattr(scanner, "relay_used", {}) or {}
+    for name, via in relay.items():
+        lines.append(f"📡 {esc(name)} · {esc(via)}")
     return "\n".join(lines)
 
 
@@ -344,6 +355,9 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     state, scanner = ctx_objs(ctx)
     kind, _, n = (q.data or "").partition(":")
+    if kind == "noop":
+        await q.answer()
+        return
     if kind == "go":
         await on_quick(q, ctx, state, scanner, n)
         return

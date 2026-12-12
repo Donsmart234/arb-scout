@@ -11,19 +11,35 @@ import fx
 from books import ALL
 from markets import cex, nft, p2p
 from net import Blocked, BudgetExceeded, Http
+from relay import RelayCache, age_text
 from sports import find_arbs, group_events
 
 log = logging.getLogger("scan")
 
 
 class Scanner:
-    def __init__(self):
+    def __init__(self, relay: RelayCache | None = None):
+        self.relay = relay if relay is not None else RelayCache()
+        self.relay_used: dict[str, str] = {}
         self.books = [cls() for cls in ALL]
         self.other_status: dict = {}
         self.deals: list = []
         self.last_scan: dict = {}
         self.lock = asyncio.Lock()
         self.fx = (fx.FALLBACK, False)
+
+    def relay_needed(self) -> list[str]:
+        """Relay sources the server could not read directly last time (Stake/SportyBet before the first scan)."""
+        from relay import SOURCES
+        out = []
+        for b in self.books:
+            if b.name in SOURCES and (b.ok is None or b.ok is False or "via relay" in b.status):
+                out.append(b.name)
+        for k in ("Binance", "Bybit P2P"):
+            st = self.other_status.get(k)
+            if st and (not st.get("ok") or "via relay" in st.get("status", "")):
+                out.append(k)
+        return out
 
     def book(self, name):
         return next(b for b in self.books if b.name == name)
@@ -36,14 +52,32 @@ class Scanner:
             names += ["Magic Eden"]
         return names
 
+    async def _fetch(self, b, http, sports=None):
+        """Direct fetch; when the source blocks this server, replay the latest relay run (GitHub runner).
+        Returns (recs, via) where via is '' or 'via relay, 12 min old'."""
+        try:
+            return await b.fetch(http, sports), ""
+        except Exception as direct:  # noqa: BLE001
+            got = self.relay.http(b.name)
+            if not got:
+                raise
+            rh, age = got
+            try:
+                recs = await b.fetch(rh, sports)
+            except Exception:  # noqa: BLE001
+                raise direct from None
+            log.info("book %s: direct failed (%s), using relay data %s", b.name, str(direct)[:60], age_text(age))
+            return recs, f"via relay, {age_text(age)}"
+
     async def _run_book(self, b, http, sports=None, progress=None):
         if progress:
             progress.start(b.name)
         if sports:   # partial refresh: do not touch /books status
             try:
-                recs = await b.fetch(http, sports)
+                recs, via = await self._fetch(b, http, sports)
                 if progress:
-                    progress.done(b.name, "ok", len({r.event_key or (r.home, r.away) for r in recs}), "events")
+                    progress.done(b.name, "ok", len({r.event_key or (r.home, r.away) for r in recs}),
+                                  "events" + (f" · {via}" if via else ""))
                 return recs
             except Exception as e:  # noqa: BLE001
                 if progress:
@@ -51,17 +85,19 @@ class Scanner:
                 return []
         t0 = time.time()
         try:
-            recs = await b.fetch(http, sports)
+            recs, via = await self._fetch(b, http, sports)
             b.ok, b.count, b.last_error = True, len(recs), ""
             b.events = len({r.event_key or (r.home, r.away) for r in recs})
-            b.status = f"ok: {b.events} events, {len(recs)} prices"
+            b.status = f"ok: {b.events} events, {len(recs)} prices" + (f" · {via}" if via else "")
+            if via:
+                self.relay_used[b.name] = via
             if getattr(b, "note", ""):
                 b.status, b.ok = b.note, False
             elif not recs:
                 b.ok, b.status = False, "no data (0 prices)"
             if progress:
                 if b.ok:
-                    progress.done(b.name, "ok", b.events, "events")
+                    progress.done(b.name, "ok", b.events, "events" + (f" · {via}" if via else ""))
                 else:
                     progress.done(b.name, "nodata", note=b.status[:30])
                 progress = None
@@ -86,6 +122,8 @@ class Scanner:
     async def scan(self, state, min_margin: float | None = None, progress=None) -> dict:
         async with self.lock:
             min_margin = state["min"] if min_margin is None else min_margin
+            self.relay_used = {}
+            await self.relay.load()
             http = Http(budget=config.SPORT_REQUEST_BUDGET)
             started = time.time()
             try:
@@ -107,9 +145,9 @@ class Scanner:
                 h = Http(budget=60)
                 try:
                     extra += await cex.scan(h, float(state["cbank"]), config.MIN_CRYPTO_MARGIN, self.other_status,
-                                            progress=progress)
+                                            progress=progress, relay=self.relay)
                     extra += await p2p.scan(h, float(state["bank"]), config.MIN_P2P_MARGIN, self.other_status,
-                                            progress=progress)
+                                            progress=progress, relay=self.relay)
                 except Exception as e:  # noqa: BLE001
                     log.warning("crypto scan failed: %s", e)
                 finally:
@@ -122,13 +160,17 @@ class Scanner:
                     log.warning("nft scan failed: %s", e)
                 finally:
                     await h.close()
+            for k in ("Binance", "Bybit P2P"):
+                st = (self.other_status.get(k) or {}).get("status", "")
+                if state["crypto"] and "via relay, " in st:
+                    self.relay_used[k] = "via relay, " + st.split("via relay, ", 1)[1]
             self.deals = deals + extra
             for i, d in enumerate(self.deals, 1):
                 d.num = i
             self.last_scan = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                               "seconds": round(time.time() - started, 1), "prices": len(recs),
                               "events": len(events), "sport_requests": sport_requests,
-                              "deals": len(self.deals)}
+                              "deals": len(self.deals), "relay": dict(self.relay_used)}
             return self.last_scan
 
     async def refresh(self, deal, progress=None):

@@ -16,6 +16,7 @@ from telegram.request import HTTPXRequest
 import bot
 import config
 import diag
+import relay as relay_mod
 from scanner import Scanner
 from state import State
 
@@ -31,7 +32,7 @@ def secret_token() -> str:
 
 
 def build_web(app: Application | None, state, scanner) -> web.Application:
-    w = web.Application(client_max_size=256 * 1024)
+    w = web.Application(client_max_size=16 * 1024 * 1024)   # /ingest carries relay payloads
 
     async def health(_r):
         return web.json_response({"ok": True, "owner": state.owner is not None,
@@ -56,13 +57,40 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
     async def diag_h(r):
         if not authed(r):
             return web.Response(status=403, text="forbidden")
-        out = {"books": {b.name: b.status for b in scanner.books},
+        now = __import__("time").time()
+        out = {"state_backend": getattr(state, "backend", "?"),
+               "relay": {k: {"age_min": round((now - v["at"]) / 60, 1), "calls": len(v["calls"])}
+                         for k, v in scanner.relay.data.items()},
+               "books": {b.name: b.status for b in scanner.books},
                "other": {k: v.get("status") for k, v in scanner.other_status.items()},
                "last_scan": scanner.last_scan}
         if r.query.get("probe", "1") != "0":
             out["probes"] = await diag.run(r.query.get("only", ""))
         return web.json_response(out)
 
+    async def ingest(r):
+        if not authed(r):
+            return web.Response(status=403, text="forbidden")
+        try:
+            d = relay_mod.parse_ingest(await r.read(), r.headers.get("X-Encoding", ""))
+        except Exception as e:  # noqa: BLE001
+            return web.json_response({"ok": False, "error": f"bad payload: {type(e).__name__}"}, status=400)
+        stored = {}
+        for name, e in d["sources"].items():
+            try:
+                ok = scanner.relay.put(name, float(e["at"]), e["calls"])
+            except (KeyError, TypeError, ValueError):
+                ok = False
+            stored[name] = len(e.get("calls") or []) if ok else 0
+            if ok:
+                try:
+                    await scanner.relay.persist(name)
+                except Exception as ex:  # noqa: BLE001
+                    log.warning("relay persist failed: %s", type(ex).__name__)
+        log.info("ingest: %s", stored)
+        return web.json_response({"ok": True, "stored": stored})
+
+    w.router.add_post("/ingest", ingest)
     w.router.add_get("/diag", diag_h)
     w.router.add_get("/health", health)
     w.router.add_get("/", health)
@@ -93,7 +121,8 @@ async def run():
     if webhook:
         b = b.updater(None)
     app = b.build()
-    state, scanner = State(), Scanner()
+    state = State()
+    scanner = Scanner(relay_mod.RelayCache(store=state.store))
     app.bot_data.update(state=state, scanner=scanner)
     bot.register(app)
 

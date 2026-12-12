@@ -73,8 +73,10 @@ reserved for owner storage). The bot also re-registers its command list on start
 
 ## Persistence (zero cost)
 
-Render's disk is ephemeral. Settings (bank, min margin, toggles) and the alert dedupe list live in one bot message
-in the owner chat, pinned silently and edited in place. The owner id comes from `OWNER_CHAT_ID`, or, if unset, is
+Render's disk is ephemeral. Settings (bank, min margin, toggles) and the alert dedupe list live in the Supabase
+row `arb:state` of table `fra_records` when `SUPABASE_URL` + `SUPABASE_KEY` (or `SUPABASE_SERVICE_KEY`) are set.
+Without them they live in one unpinned bot message in the owner chat (its id kept in the bot description for language
+code `ie`). An old pinned state message is migrated on first start, unpinned, and deleted once Supabase holds it. The owner id comes from `OWNER_CHAT_ID`, or, if unset, is
 stored in the bot's description for language code `ia` so it survives restarts. Setting `OWNER_CHAT_ID` is recommended.
 
 ## Deploy (Render free, Frankfurt)
@@ -85,9 +87,21 @@ stored in the bot's description for language code `ia` so it survives restarts. 
 3. GitHub repo secrets for the cron workflow: `ARB_SCOUT_URL` (e.g. `https://arb-scout.onrender.com`) and `SCAN_TOKEN`.
 4. Open the bot, `/start`, then `/scan`.
 
-Optional env: `BANK_NGN`, `MIN_MARGIN`, `CBANK_USD`, `MIN_CRYPTO_MARGIN` (1), `MIN_P2P_MARGIN` (1.5),
+Optional env: `SUPABASE_URL`, `SUPABASE_KEY`, `GH_DISPATCH_TOKEN`, `BANK_NGN`, `MIN_MARGIN`, `CBANK_USD`, `MIN_CRYPTO_MARGIN` (1), `MIN_P2P_MARGIN` (1.5),
 `MIN_NFT_MARGIN` (3), `CEX_TAKER_FEE` (0.1) or per exchange `FEE_OKX=0.08` etc., `P2P_FEE` (0), `NFT_MARKET_FEE` (2),
 `NFT_COLLECTIONS` (comma list of Magic Eden symbols), `CRYPTO_ON`/`NFT_ON` (1/0), `FX_FALLBACK_NGN` (1500).
+
+## Relay for sources that block Render (Stake, SportyBet, Binance, Bybit P2P)
+
+From Render Frankfurt, Stake answers 403 (its geo "ip-blocked" page), SportyBet's CloudFront WAF answers 202
+with an empty body, Binance bans the shared IP for request weight (418) and Bybit P2P is denied by Akamai.
+`GET /diag?token=SCAN_TOKEN` (or header `X-Scan-Token`) probes every source from the server and shows why.
+
+`scripts/remote_fetch.py` runs on the GitHub Actions runner, records those sources' public JSON with the same client
+the bot uses and POSTs it (gzip) to `/ingest`. When the server's own request is blocked, the scan replays the relay
+data (valid 6.5 h) through the normal parsers and the summary says e.g. `Stake · via relay, 12 min old`.
+No proxies and no challenge solving. Optional `GH_DISPATCH_TOKEN` (token allowed to run Actions on the repo; also
+`GH_REPO`, `GH_WORKFLOW`) lets a Telegram `/scan` ask GitHub for a fresh relay run when the data is >30 min old.
 
 ## Development
 

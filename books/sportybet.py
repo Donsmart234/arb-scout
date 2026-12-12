@@ -81,6 +81,8 @@ class SportyBet(Book):
     async def _call(self, http, method, url, body=None):
         for attempt in range(2):              # one polite retry on the burst limiter, never more
             data = await (http.get(url) if method == "GET" else http.post(url, body))
+            if getattr(http, "replay", False):
+                return data
             await asyncio.sleep(1.5)
             if data.get("bizCode") != 19411:
                 return data

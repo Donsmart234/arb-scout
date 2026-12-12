@@ -73,23 +73,41 @@ def to_deal(sp, bank_ngn) -> Deal:
                 data=dict(sp, bank_ngn=bank_ngn))
 
 
-async def scan(http, bank_ngn, min_margin, status, progress=None) -> list[Deal]:
+def bybit_body(code: str, bank_ngn) -> dict:
+    return {"tokenId": "USDT", "currencyId": "NGN", "payment": [], "side": code, "size": "50", "page": "1",
+            "amount": str(int(bank_ngn)) if bank_ngn else ""}
+
+
+async def fetch_bybit(http, bank_ngn) -> dict:
+    ads = {"buy": [], "sell": []}
+    for side, code in (("buy", "1"), ("sell", "0")):
+        ads[side] += parse_bybit(await http.post(BYBIT, bybit_body(code, bank_ngn)), side)
+    return ads
+
+
+async def scan(http, bank_ngn, min_margin, status, progress=None, relay=None) -> list[Deal]:
     ads = {"buy": [], "sell": []}
     if progress:
         progress.start("Bybit P2P")
     try:
-        for side, code in (("buy", "1"), ("sell", "0")):
-            d = await http.post(BYBIT, {"tokenId": "USDT", "currencyId": "NGN", "payment": [], "side": code,
-                                        "size": "50", "page": "1", "amount": str(int(bank_ngn))})
-            ads[side] += parse_bybit(d, side)
-        status["Bybit P2P"] = {"ok": True, "status": f"{len(ads['buy'])} buy / {len(ads['sell'])} sell ads",
+        try:
+            got, via = await fetch_bybit(http, bank_ngn), ""
+        except Exception:
+            rel = relay.http("Bybit P2P") if relay is not None else None
+            if not rel:
+                raise
+            from relay import age_text
+            got, via = await fetch_bybit(rel[0], bank_ngn), f" · via relay, {age_text(rel[1])}"
+        ads["buy"] += got["buy"]
+        ads["sell"] += got["sell"]
+        status["Bybit P2P"] = {"ok": True, "status": f"{len(ads['buy'])} buy / {len(ads['sell'])} sell ads{via}",
                                "at": time.time()}
         if progress:
-            progress.done("Bybit P2P", "ok", len(ads["buy"]) + len(ads["sell"]), "ads")
+            progress.done("Bybit P2P", "ok", len(ads["buy"]) + len(ads["sell"]), "ads" + via)
     except Exception as e:  # noqa: BLE001
-        status["Bybit P2P"] = {"ok": False, "status": f"failed: {type(e).__name__}", "at": time.time()}
+        status["Bybit P2P"] = {"ok": False, "status": f"failed: {type(e).__name__} {str(e)[:50]}", "at": time.time()}
         if progress:
-            progress.done("Bybit P2P", "blocked", note=type(e).__name__)
+            progress.done("Bybit P2P", "blocked", note=str(e)[:30] or type(e).__name__)
     if progress:
         progress.start("Binance P2P")
     try:
