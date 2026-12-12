@@ -162,21 +162,52 @@ def split_text(deal, amt: float, fx: float, fx_live: bool) -> str:
                         "Find the name, type the amount, check the odds, then place it.", RISK_SPORT])
 
 
-def deals_index(deals, bank: float) -> str:
-    """One compact list before the deal cards, so /deals reads like a menu."""
-    icons = {"sport": "🎯", "boost": "🚀", "cex": "💱", "p2p": "🇳🇬", "nft": "🖼"}
-    lines = [f"<b>📊 {len(deals)} deal{'s' if len(deals) != 1 else ''} open right now</b>",
-             f"<i>Profit % shown is what you'd make. Money used: {naira(bank)} (change with /bank).</i>", ""]
-    for d in deals:
-        when = ""
-        if getattr(d, "start_utc", None) is not None:
-            when = " · " + d.start_utc.astimezone(TZ).strftime("%a %H:%M")
-        title = d.title.replace(" vs ", " v ")
-        if len(title) > 34:
-            title = title[:33] + "…"
-        lines.append(f"{icons.get(d.kind, '•')} <code>#{d.num} {d.margin:+6.2f}%</code> {esc(title)}{when}")
-    lines += ["", "<i>Full steps for each come next, best first. Times are Nigeria time.</i>"]
+KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
+
+
+def by_start(deals):
+    """Soonest first; deals with no start time (crypto) go last, best margin first among them."""
+    far = datetime.max.replace(tzinfo=TZ)
+    return sorted(deals, key=lambda d: (getattr(d, "start_utc", None) or far, -d.margin))
+
+
+def _short_title(t: str, n: int = 32) -> str:
+    t = t.replace(" vs ", " v ")
+    return t if len(t) <= n else t[: n - 1] + "…"
+
+
+def compact_line(i: int, d, bank: float, fx: float) -> list[str]:
+    key = KEYCAPS[i] if i < len(KEYCAPS) else f"{i + 1}."
+    if d.kind in ("sport", "boost"):
+        sp = sport_split(d, bank, fx)
+        icon = SPORT_ICON.get(d.data.get("sport"), "🏟")
+        legs = sorted(d.legs, key=lambda lg: not lg.rec.boosted)
+        picks = "\n".join(f"      ▸ {esc(lg.rec.book)}: <b>{esc(lg.rec.label())}</b> @ {lg.rec.odds:.2f}"
+                            f"{' 🚀' if lg.rec.boosted else ''}" for lg in legs)
+        return [f"{key} {icon} <b>{esc(_short_title(d.title))}</b> · {d.start_utc.astimezone(TZ).strftime('%a %d %b, %H:%M')}",
+                picks,
+                f"      💰 Profit <b>{esc(signed_naira(sp.worst_profit_ngn))}</b> on {naira(sp.total_ngn)} "
+                f"({d.margin:+.1f}%)"]
+    names = {"cex": "💱 CEX gap", "p2p": "🇳🇬 P2P spread", "nft": "🖼 NFT gap"}
+    return [f"{key} {names.get(d.kind, d.kind)} · <b>{esc(_short_title(d.title))}</b>",
+            f"      💰 Net <b>{d.margin:+.2f}%</b>"]
+
+
+def deals_list(deals, bank: float, fx: float, title: str = "") -> str:
+    """All deals in one message, soonest first. Pair with deals_kb() for the detail buttons."""
+    n = len(deals)
+    lines = [f"<b>{title or f'📊 {n} deal' + ('s' if n != 1 else '') + ' open'}</b>",
+             "<i>Soonest first · Nigeria time · profit is the worst case on your bank.</i>", ""]
+    lines[-1] = RULE
+    for i, d in enumerate(deals):
+        lines += compact_line(i, d, bank, fx) + [RULE]
+    lines.append("👇 <b>Tap a number</b> for the full steps and bet links.")
+    lines.append("<i>Odds move; check before betting. Not financial advice.</i>")
     return "\n".join(lines)
+
+
+def deals_index(deals, bank: float) -> str:   # kept for callers/tests; same list without FX-based sizing
+    return deals_list(deals, bank, 0.0)
 
 
 def cex_text(deal) -> str:

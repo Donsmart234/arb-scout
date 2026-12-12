@@ -153,18 +153,20 @@ async def run_and_alert(bot, state, scanner, announce_chat=None) -> dict:
             text += ("\n<i>🔁 Asked GitHub for fresh relay data; it lands in ~3 min and the follow-up scan "
                      "alerts anything new.</i>")
         await live.finish(text)
+    fresh = [d for d in scanner.deals
+             if d.margin >= (float(state["min"]) if d.kind in ("sport", "boost") else d.margin)
+             and should_alert(state["sent"], d.key, d.margin)]
     sent = 0
-    for d in scanner.deals:
-        thr = float(state["min"]) if d.kind in ("sport", "boost") else d.margin
-        if d.margin < thr:
-            continue
-        if should_alert(state["sent"], d.key, d.margin):
-            try:
-                await send_deal(bot, state, scanner, d)
+    if fresh:
+        try:
+            n = len(fresh)
+            await send_deal_list(bot, state, scanner, fresh, state.owner,
+                                 title=f"🔔 {n} new deal{'s' if n != 1 else ''}")
+            for d in fresh:
                 mark_sent(state["sent"], d.key, d.margin)
-                sent += 1
-            except Exception as e:  # noqa: BLE001
-                log.warning("send failed: %s", type(e).__name__)
+            sent = n
+        except Exception as e:  # noqa: BLE001
+            log.warning("send failed: %s", type(e).__name__)
     summary["alerts_sent"] = sent
     await state.save()
     if announce_chat is not None and not sent:
@@ -234,16 +236,27 @@ async def deals_cmd(update, ctx):
     await send_deals(ctx.bot, state, scanner, update.effective_chat.id)
 
 
+def deals_kb(deals) -> InlineKeyboardMarkup:
+    btns = [InlineKeyboardButton(fmt.KEYCAPS[i] if i < len(fmt.KEYCAPS) else str(i + 1), callback_data=f"det:{d.num}")
+            for i, d in enumerate(deals)]
+    return InlineKeyboardMarkup([btns[i:i + 5] for i in range(0, len(btns), 5)])
+
+
+async def send_deal_list(bot, state, scanner, deals, chat_id, title=""):
+    deals = fmt.by_start(deals)[:10]
+    rate, _ = scanner.fx
+    await bot.send_message(chat_id, fmt.deals_list(deals, float(state["bank"]), rate, title),
+                           parse_mode=ParseMode.HTML, disable_web_page_preview=True, reply_markup=deals_kb(deals))
+
+
 async def send_deals(bot, state, scanner, chat_id):
     if not scanner.deals:
         await bot.send_message(chat_id, "📊 <b>No open opportunities</b> from the last scan.\n<i>/scan to check now.</i>",
                                **HTML)
         return
-    await bot.send_message(chat_id, fmt.deals_index(scanner.deals[:10], float(state["bank"])), **HTML)
-    for d in scanner.deals[:10]:
-        await send_deal(bot, state, scanner, d, chat_id)
+    await send_deal_list(bot, state, scanner, scanner.deals, chat_id)
     if len(scanner.deals) > 10:
-        await bot.send_message(chat_id, f"<i>…and {len(scanner.deals) - 10} more (showing the best 10).</i>", **HTML)
+        await bot.send_message(chat_id, f"<i>…and {len(scanner.deals) - 10} more (showing the soonest 10).</i>", **HTML)
 
 
 def _num(s):
@@ -383,6 +396,10 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     deal = next((d for d in scanner.deals if str(d.num) == n), None)
     if not deal:
         await q.answer("That deal expired (the bot restarted or rescanned). /deals for current ones.", show_alert=True)
+        return
+    if kind == "det":
+        await q.answer()
+        await send_deal(ctx.bot, state, scanner, deal, q.message.chat_id)
         return
     if kind == "split":
         await q.answer()
