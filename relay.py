@@ -15,7 +15,9 @@ from net import Blocked, Http
 
 log = logging.getLogger("relay")
 SOURCES = ("Stake", "SportyBet", "Binance", "Bybit P2P", "Bet9ja", "1xBet")   # Bet9ja only from a Nigerian phone relay
-MAX_AGE_S = 6.5 * 3600         # GitHub cron runs every 30 min; phone relay every 10 min while on
+MAX_AGE_S = 60 * 60            # crypto rates: an hour at most
+ODDS_SOURCES = ("Stake", "SportyBet", "Bet9ja", "1xBet")
+ODDS_MAX_AGE_S = 20 * 60       # bookie odds move fast: older copies give false arbs, so never use them
 STALE_S = 30 * 60              # older than this: on-demand /scan may ask GitHub for a fresh run
 VOLATILE_KEYS = ("amount", "transAmount")   # bankroll-dependent filters the server applies itself
 
@@ -98,9 +100,13 @@ class RelayCache:
 
     def http(self, source: str, now: float | None = None) -> tuple[ReplayHttp, float] | None:
         a = self.age(source, now)
-        if a is None or a > MAX_AGE_S:
+        if a is None or a > self.max_age(source):
             return None
         return ReplayHttp(self.data[source]["calls"]), a
+
+    @staticmethod
+    def max_age(source: str) -> float:
+        return ODDS_MAX_AGE_S if source in ODDS_SOURCES else MAX_AGE_S
 
     def stale(self, sources=SOURCES[:4], now: float | None = None) -> bool:
         return any((self.age(s, now) is None or self.age(s, now) > STALE_S) for s in sources)

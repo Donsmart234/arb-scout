@@ -60,6 +60,9 @@ class Scanner:
         except Exception as direct:  # noqa: BLE001
             got = self.relay.http(b.name)
             if not got:
+                a = self.relay.age(b.name)
+                if a is not None:
+                    raise Blocked(f"relay data {age_text(a)} old, too stale to trust") from None
                 raise
             rh, age = got
             try:
@@ -67,6 +70,9 @@ class Scanner:
             except Exception:  # noqa: BLE001
                 raise direct from None
             log.info("book %s: direct failed (%s), using relay data %s", b.name, str(direct)[:60], age_text(age))
+            for r in recs:
+                if not r.note:
+                    r.note = f"Relayed price ({age_text(age)}). Confirm it on the site"
             return recs, f"via relay, {age_text(age)}"
 
     async def _run_book(self, b, http, sports=None, progress=None):
@@ -104,7 +110,7 @@ class Scanner:
             return recs
         except Blocked as e:
             b.ok, b.count, b.status = False, 0, f"blocked ({e})"
-            if b.name in ("Bet9ja", "1xBet"):
+            if b.name in ("Bet9ja", "1xBet") and "stale" not in str(e):
                 b.status = "Nigeria only: turn on phone relay"
         except BudgetExceeded:
             b.ok, b.status = False, "skipped: request budget used up"

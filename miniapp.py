@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,10 +16,12 @@ import asyncio
 
 import config
 import fmt
+import results
 from progress import ScanLog
 
 RELAY_SH = Path(__file__).resolve().parent / "scripts" / "phone_relay.sh"
 
+log = logging.getLogger("miniapp")
 PAGE = Path(__file__).parent / "webapp" / "index.html"
 MAX_AGE = 24 * 3600
 
@@ -52,13 +55,15 @@ def deal_json(d, bank: float, fx: float, fx_live: bool) -> dict:
         pairs = sorted(zip(d.legs, sp.legs), key=lambda p: not p[0].rec.boosted)
         out.update(
             icon=fmt.SPORT_ICON.get(d.data.get("sport"), "🏟"),
-            sport=d.data.get("sport", ""), tournament=d.legs[0].rec.tournament if d.legs else "",
+            sport=d.data.get("sport", ""), home=d.legs[0].rec.home if d.legs else "",
+            away=d.legs[0].rec.away if d.legs else "", tournament=d.legs[0].rec.tournament if d.legs else "",
             total_ngn=round(sp.total_ngn), worst=round(sp.worst_profit_ngn), best=round(sp.best_profit_ngn),
             worst_pct=round(sp.worst_pct, 2), scaled=sp.scaled,
             legs=[{"book": lg.rec.book, "pick": lg.rec.label(), "odds": lg.rec.odds, "orig_odds": lg.rec.orig_odds,
                    "boosted": lg.rec.boosted, "max": lg.rec.boost_max_stake, "currency": lg.rec.currency,
                    "stake": s.stake, "stake_ngn": round(s.stake_ngn), "payout_ngn": round(s.payout_ngn),
-                   "capped": s.capped, "url": lg.rec.url, "note": lg.rec.note} for lg, s in pairs])
+                   "capped": s.capped, "url": lg.rec.url, "note": lg.rec.note,
+                   "market": lg.rec.market, "outcome": lg.rec.outcome, "line": lg.rec.line} for lg, s in pairs])
     else:
         out.update(icon={"cex": "💱", "p2p": "🇳🇬", "nft": "🖼"}.get(d.kind, "•"),
                    html=fmt.deal_text(d, bank, fx, fx_live))
@@ -74,9 +79,11 @@ def bet_from_deal(dj: dict, now: float | None = None) -> dict:
     return {"id": hashlib.sha1(f"{dj['title']}|{dj.get('start')}|{now}".encode()).hexdigest()[:10],
             "at": datetime.fromtimestamp(now, timezone.utc).isoformat(), "title": dj["title"],
             "sport": dj.get("sport", ""), "tournament": dj.get("tournament", ""), "start": dj.get("start"),
+            "home": dj.get("home", ""), "away": dj.get("away", ""),
             "legs": [{"book": lg["book"], "pick": lg["pick"], "odds": lg["odds"], "currency": lg["currency"],
                       "stake": lg["stake"], "stake_ngn": lg["stake_ngn"], "payout_ngn": lg["payout_ngn"],
-                      "boosted": lg["boosted"]} for lg in dj["legs"]],
+                      "boosted": lg["boosted"], "market": lg.get("market"), "outcome": lg.get("outcome"),
+                      "line": lg.get("line")} for lg in dj["legs"]],
             "total_ngn": dj["total_ngn"], "worst": dj["worst"], "best": dj["best"],
             "status": "open", "won": None, "profit": None}
 
@@ -84,7 +91,7 @@ def bet_from_deal(dj: dict, now: float | None = None) -> dict:
 def settle_bet(bet: dict, result) -> dict:
     """result: index of the winning leg, 'void' (all stakes back) or 'open' (undo)."""
     if result == "open":
-        bet.update(status="open", won=None, profit=None)
+        bet.update(status="open", won=None, profit=None, manual=True)
     elif result == "void":
         bet.update(status="void", won=None, profit=0)
     else:
@@ -117,9 +124,38 @@ def routes(w: web.Application, state, scanner, run_scan):
     async def page(_r):
         return web.FileResponse(PAGE, headers={"Cache-Control": "no-store"})
 
+    chk = {"at": 0.0}
+
+    async def auto_settle(force: bool = False) -> int:
+        """Settle finished matches from ESPN scores. Throttled to once every 10 min."""
+        bets = [b for b in (state.data.get("bets") or []) if not b.get("manual")]
+        now = datetime.now(timezone.utc)
+        if not any(results.due(b, now) for b in bets) or (not force and time.time() - chk["at"] < 600):
+            return 0
+        chk["at"] = time.time()
+        try:
+            n = await asyncio.wait_for(results.settle_open(bets, settle_bet, now), timeout=20)
+        except Exception as e:  # noqa: BLE001
+            log.warning("auto settle failed: %s", type(e).__name__)
+            return 0
+        if n:
+            state["bets"] = list(state.data.get("bets") or [])
+            await state.save()
+        return n
+
+    async def settle_loop(_app):
+        async def loop():
+            while True:
+                await asyncio.sleep(1800)
+                await auto_settle(force=True)
+        chk["task"] = asyncio.create_task(loop())
+
+    w.on_startup.append(settle_loop)
+
     async def data(r):
         if not owner(r):
             return web.json_response({"ok": False, "error": "private"}, status=403)
+        await auto_settle()
         return web.json_response(payload())
 
     async def set_bank(r):
