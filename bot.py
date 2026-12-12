@@ -100,8 +100,8 @@ async def guard(update: Update, ctx) -> bool:
 def kb(deal, bank) -> InlineKeyboardMarkup | None:
     if deal.kind not in ("sport", "boost"):
         return None
-    return InlineKeyboardMarkup([[InlineKeyboardButton(f"🧮 Split {fmt.naira(bank)}", callback_data=f"split:{deal.num}"),
-                                  InlineKeyboardButton("🔄 Refresh odds", callback_data=f"ref:{deal.num}")]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton(f"🧮 Recalculate {fmt.naira(bank)}", callback_data=f"split:{deal.num}"),
+                                  InlineKeyboardButton("🔄 Check odds again", callback_data=f"ref:{deal.num}")]])
 
 
 async def send_deal(bot, state, scanner, deal, chat_id=None):
@@ -150,8 +150,8 @@ async def run_and_alert(bot, state, scanner, announce_chat=None) -> dict:
     summary["alerts_sent"] = sent
     await state.save()
     if announce_chat is not None and not sent:
-        await bot.send_message(announce_chat, "😴 <b>Nothing new to alert.</b>"
-                               + ("\n<i>/deals shows the open ones.</i>" if scanner.deals else
+        await bot.send_message(announce_chat, "😴 <b>No new deals since my last message.</b>"
+                               + ("\n<i>Tap /deals to see the current ones again.</i>" if scanner.deals else
                                   "\n<i>No arbs right now. Next auto-scan within 6 h.</i>"), **HTML)
     return summary
 
@@ -161,18 +161,18 @@ def summary_text(scanner, prog, summary) -> str:
     kinds = {}
     for d in scanner.deals:
         kinds[d.kind] = kinds.get(d.kind, 0) + 1
-    names = {"sport": "arbs", "boost": "boost arbs", "cex": "CEX gaps", "p2p": "P2P spreads", "nft": "NFT gaps"}
+    names = {"sport": "sure-bet deals", "boost": "boost deals", "cex": "CEX gaps", "p2p": "P2P spreads", "nft": "NFT gaps"}
     icons = {"sport": "🎯", "boost": "🚀", "cex": "💱", "p2p": "🇳🇬", "nft": "🖼"}
     found = " · ".join(f"{icons[k]} {n} {names[k]}" for k, n in kinds.items()) or "none"
     best = max(scanner.deals, key=lambda d: d.margin, default=None)
     lines = [f"<b>✅ Scan done</b> · {summary['seconds']:.0f}s",
-             f"{summary['events']} events compared",
+             f"Checked {summary['events']} matches/markets",
              f"Found: {found}"]
     if best is not None:
-        lines.append(f"Best: <b>#{best.num} {best.margin:+.2f}%</b> · {esc(best.title)}")
-    lines += ["", f"Sources ✅ {len(ok)}" + (f" · ⚠️ {len(bad)}" if bad else "")]
+        lines.append(f"Best: <b>#{best.num} {best.margin:+.2f}% profit</b> · {esc(best.title)}")
+    lines += ["", f"Sites checked ✅ {len(ok)}" + (f" · couldn't reach ⚠️ {len(bad)}" if bad else "")]
     if bad:
-        lines.append(f"<i>Blocked / no data: {esc(', '.join(bad))}</i>")
+        lines.append(f"<i>Couldn't reach: {esc(', '.join(bad))}</i>")
     relay = (summary or {}).get("relay") or getattr(scanner, "relay_used", {}) or {}
     for name, via in relay.items():
         lines.append(f"📡 {esc(name)} · {esc(via)}")
