@@ -148,6 +148,16 @@ def routes(w: web.Application, state, scanner, run_scan):
         cmd = f"curl -fsSL {base}/relay.sh | ARB_URL={base} ARB_TOKEN={config.SCAN_TOKEN} bash"
         return web.json_response({"ok": True, "cmd": cmd})
 
+    async def clear(r):
+        if not owner(r):
+            return web.json_response({"ok": False, "error": "private"}, status=403)
+        if scanner.lock.locked():
+            return web.json_response({"ok": False, "error": "scan running"}, status=409)
+        scanner.deals = []
+        scanner.last_scan = {}
+        return web.json_response(payload())
+
+    w.router.add_post("/api/clear", clear)
     w.router.add_get("/relay.sh", relay_sh)
     w.router.add_get("/api/relay-setup", relay_setup)
     w.router.add_get("/app", page)
