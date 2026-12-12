@@ -60,12 +60,18 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
         now = __import__("time").time()
         out = {"state_backend": getattr(state, "backend", "?"),
                "settings": {k: state.data.get(k) for k in ("bank", "min", "cbank", "crypto", "nft")},
-               "state_msg_pinned": False, "state_msg_id": state.data.get("pin_id"),
+               "state_msg_id": state.data.get("pin_id"),
                "relay": {k: {"age_min": round((now - v["at"]) / 60, 1), "calls": len(v["calls"])}
                          for k, v in scanner.relay.data.items()},
                "books": {b.name: b.status for b in scanner.books},
                "other": {k: v.get("status") for k, v in scanner.other_status.items()},
                "last_scan": scanner.last_scan}
+        if app is not None and state.owner is not None:
+            try:
+                pm = (await app.bot.get_chat(state.owner)).pinned_message
+                out["pinned_state_message"] = bool(pm and (pm.text or "").startswith("#arbscout-state"))
+            except Exception as e:  # noqa: BLE001
+                out["pinned_state_message"] = f"unknown ({type(e).__name__})"
         if r.query.get("probe", "1") != "0":
             out["probes"] = await diag.run(r.query.get("only", ""))
         return web.json_response(out)
