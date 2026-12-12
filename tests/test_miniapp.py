@@ -57,6 +57,7 @@ def test_api_owner_only(monkeypatch):
             hdr = {"X-Init-Data": sign(42)}
             assert (await c.post("/api/scan", json={})).status == 403
             assert (await c.get("/api/relay-setup")).status == 403
+            assert (await c.post("/api/clear", json={})).status == 403
             rs = await (await c.get("/api/relay-setup", headers=hdr)).json()
             assert "relay.sh" in rs["cmd"] and "ARB_TOKEN=" in rs["cmd"]
             sh = await (await c.get("/relay.sh")).text()
