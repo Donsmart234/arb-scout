@@ -5,3 +5,4 @@ __pycache__/
 probe/
 .pytest_cache/
 state.json
+.github/
