@@ -65,6 +65,36 @@ def deal_json(d, bank: float, fx: float, fx_live: bool) -> dict:
     return out
 
 
+MAX_BETS = 300
+
+
+def bet_from_deal(dj: dict, now: float | None = None) -> dict:
+    """Snapshot of a sports deal the owner says they placed (stakes as the app suggested them)."""
+    now = now or time.time()
+    return {"id": hashlib.sha1(f"{dj['title']}|{dj.get('start')}|{now}".encode()).hexdigest()[:10],
+            "at": datetime.fromtimestamp(now, timezone.utc).isoformat(), "title": dj["title"],
+            "sport": dj.get("sport", ""), "tournament": dj.get("tournament", ""), "start": dj.get("start"),
+            "legs": [{"book": lg["book"], "pick": lg["pick"], "odds": lg["odds"], "currency": lg["currency"],
+                      "stake": lg["stake"], "stake_ngn": lg["stake_ngn"], "payout_ngn": lg["payout_ngn"],
+                      "boosted": lg["boosted"]} for lg in dj["legs"]],
+            "total_ngn": dj["total_ngn"], "worst": dj["worst"], "best": dj["best"],
+            "status": "open", "won": None, "profit": None}
+
+
+def settle_bet(bet: dict, result) -> dict:
+    """result: index of the winning leg, 'void' (all stakes back) or 'open' (undo)."""
+    if result == "open":
+        bet.update(status="open", won=None, profit=None)
+    elif result == "void":
+        bet.update(status="void", won=None, profit=0)
+    else:
+        i = int(result)
+        if not 0 <= i < len(bet["legs"]):
+            raise ValueError("bad leg")
+        bet.update(status="settled", won=i, profit=round(bet["legs"][i]["payout_ngn"] - bet["total_ngn"]))
+    return bet
+
+
 def routes(w: web.Application, state, scanner, run_scan):
     """run_scan(progress): coroutine running a full scan + alerts with a ScanLog, returns summary dict."""
     cur = {"log": None, "task": None}
@@ -81,7 +111,8 @@ def routes(w: web.Application, state, scanner, run_scan):
         return {"ok": True, "bank": bank, "fx": round(fx, 2), "fx_live": live,
                 "last_scan": scanner.last_scan.get("at"), "scanning": scanner.lock.locked(),
                 "books": [{"name": b.name, "ok": b.ok, "status": b.status, "events": b.events} for b in scanner.books],
-                "deals": [deal_json(d, bank, fx, live) for d in deals]}
+                "deals": [deal_json(d, bank, fx, live) for d in deals],
+                "bets": list(state.data.get("bets") or [])}
 
     async def page(_r):
         return web.FileResponse(PAGE, headers={"Cache-Control": "no-store"})
@@ -157,6 +188,51 @@ def routes(w: web.Application, state, scanner, run_scan):
         scanner.last_scan = {}
         return web.json_response(payload())
 
+    async def bet_add(r):
+        if not owner(r):
+            return web.json_response({"ok": False, "error": "private"}, status=403)
+        try:
+            num = int((await r.json()).get("num"))
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return web.json_response({"ok": False, "error": "bad deal"}, status=400)
+        fx, live = scanner.fx
+        d = next((x for x in scanner.deals if x.num == num), None)
+        if d is None or d.kind not in ("sport", "boost"):
+            return web.json_response({"ok": False, "error": "deal not found"}, status=404)
+        dj = deal_json(d, float(state["bank"]), fx, live)
+        bets = list(state.data.get("bets") or [])
+        if any(b["title"] == dj["title"] and b.get("start") == dj.get("start") and b["status"] == "open" for b in bets):
+            return web.json_response({"ok": False, "error": "already recorded"}, status=409)
+        bets.insert(0, bet_from_deal(dj))
+        state["bets"] = bets[:MAX_BETS]
+        await state.save()
+        return web.json_response(payload())
+
+    async def bet_settle(r):
+        if not owner(r):
+            return web.json_response({"ok": False, "error": "private"}, status=403)
+        try:
+            body = await r.json()
+            bid, res = str(body.get("id")), body.get("result")
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return web.json_response({"ok": False, "error": "bad request"}, status=400)
+        bets = list(state.data.get("bets") or [])
+        b = next((x for x in bets if x["id"] == bid), None)
+        if b is None:
+            return web.json_response({"ok": False, "error": "bet not found"}, status=404)
+        try:
+            if res == "delete":
+                bets.remove(b)
+            else:
+                settle_bet(b, res)
+        except (ValueError, TypeError):
+            return web.json_response({"ok": False, "error": "bad result"}, status=400)
+        state["bets"] = bets
+        await state.save()
+        return web.json_response(payload())
+
+    w.router.add_post("/api/bets", bet_add)
+    w.router.add_post("/api/bets/settle", bet_settle)
     w.router.add_post("/api/clear", clear)
     w.router.add_get("/relay.sh", relay_sh)
     w.router.add_get("/api/relay-setup", relay_setup)

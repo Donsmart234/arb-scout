@@ -26,7 +26,7 @@ MSG_PREFIX = "arbscout-state-msg:"
 STATE_ID = "arb:state"
 DEFAULTS = {"bank": config.BANK_NGN, "min": config.MIN_MARGIN, "cbank": config.CBANK_USD,
             "crypto": config.CRYPTO_ON, "nft": config.NFT_ON, "sent": {}, "pin_id": None,
-            "list_msg": None, "scan_msg": None}
+            "list_msg": None, "scan_msg": None, "bets": []}
 MAX_SENT = 50
 SENT_TTL = 4 * 86400
 
