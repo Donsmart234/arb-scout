@@ -16,6 +16,7 @@ from telegram.request import HTTPXRequest
 import bot
 import config
 import diag
+import miniapp
 import relay as relay_mod
 from scanner import Scanner
 from state import State
@@ -98,6 +99,12 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
         log.info("ingest: %s", stored)
         return web.json_response({"ok": True, "stored": stored})
 
+    async def app_scan():
+        if app is None or state.owner is None:
+            return await scanner.scan(state)
+        return await bot.run_and_alert(app.bot, state, scanner)
+
+    miniapp.routes(w, state, scanner, app_scan)
     w.router.add_post("/ingest", ingest)
     w.router.add_get("/diag", diag_h)
     w.router.add_get("/health", health)

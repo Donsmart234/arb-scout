@@ -4,7 +4,9 @@ from __future__ import annotations
 import logging
 from html import escape as esc
 
-from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp, Update, WebAppInfo
+
+import config
 from telegram.constants import ParseMode
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
@@ -61,8 +63,16 @@ def welcome_text(state, scanner, owner_note: str = "") -> str:
     return "\n".join(lines)
 
 
+def app_url() -> str:
+    return f"{config.PUBLIC_URL}/app" if config.PUBLIC_URL.startswith("https://") else ""
+
+
+def app_button(label: str = "📱 Open the app") -> list:
+    return [InlineKeyboardButton(label, web_app=WebAppInfo(url=app_url()))] if app_url() else []
+
+
 def welcome_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
+    return InlineKeyboardMarkup(([app_button()] if app_url() else []) + [
         [InlineKeyboardButton("🔍 Scan now", callback_data="go:scan"),
          InlineKeyboardButton("📊 Deals", callback_data="go:deals")],
         [InlineKeyboardButton("💰 Set bank", callback_data="go:bank"),
@@ -279,7 +289,8 @@ async def deals_cmd(update, ctx):
 def deals_kb(deals) -> InlineKeyboardMarkup:
     btns = [InlineKeyboardButton(fmt.KEYCAPS[i] if i < len(fmt.KEYCAPS) else str(i + 1), callback_data=f"det:{d.num}")
             for i, d in enumerate(deals)]
-    return InlineKeyboardMarkup([btns[i:i + 5] for i in range(0, len(btns), 5)])
+    rows = [btns[i:i + 5] for i in range(0, len(btns), 5)]
+    return InlineKeyboardMarkup(rows + ([app_button("📱 Open in app")] if app_url() else []))
 
 
 def list_view(state, scanner, deals, title=""):
@@ -574,5 +585,7 @@ def register(app: Application):
 async def post_init(app: Application):
     try:
         await app.bot.set_my_commands([BotCommand(c, d) for c, d in COMMANDS])
+        if app_url():
+            await app.bot.set_chat_menu_button(menu_button=MenuButtonWebApp("📱 App", WebAppInfo(url=app_url())))
     except Exception as e:  # noqa: BLE001
         log.warning("set commands failed: %s", type(e).__name__)
