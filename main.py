@@ -59,6 +59,8 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
             return web.Response(status=403, text="forbidden")
         now = __import__("time").time()
         out = {"state_backend": getattr(state, "backend", "?"),
+               "settings": {k: state.data.get(k) for k in ("bank", "min", "cbank", "crypto", "nft")},
+               "state_msg_pinned": False, "state_msg_id": state.data.get("pin_id"),
                "relay": {k: {"age_min": round((now - v["at"]) / 60, 1), "calls": len(v["calls"])}
                          for k, v in scanner.relay.data.items()},
                "books": {b.name: b.status for b in scanner.books},

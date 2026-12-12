@@ -252,3 +252,15 @@ def test_new_owner_without_supabase_sends_unpinned_message():
         assert b.sent and b.sent[0].startswith(MARKER) and not b.unpinned
         assert b.desc[MSG_LANG].startswith(MSG_PREFIX)
     asyncio.run(run())
+
+
+def test_stake_partial_errors_keep_other_fixtures():
+    from datetime import datetime, timezone
+    p = load("stake_mma_ufc335.json")
+    p = dict(p, errors=[{"path": ["slugSport", "tournamentList", 3], "message": "Please try again in a few minutes."}])
+    assert stake.parse("mma", p, now=datetime(2026, 12, 12, 6, 30, tzinfo=timezone.utc))
+    try:
+        stake.parse("mma", {"errors": [{"message": "x"}], "data": None})
+        raise AssertionError
+    except RuntimeError:
+        pass
