@@ -97,13 +97,15 @@ def split_lines(deal, sp, fx_live: bool, links: bool = True) -> list[str]:
         if r.boosted and r.orig_odds:
             odd += f" (boosted from {r.orig_odds:.2f}" + (f", max ${r.boost_max_stake:.0f}" if r.boost_max_stake else "") + ")"
         lines.append(odd)
+        lines.append(f"      if {esc(r.label())} wins → you get back {code(naira(s.payout_ngn))} "
+                     f"({esc(signed_naira(s.payout_ngn - sp.total_ngn))})")
     lines.append(RULE)
     back = sp.total_ngn + sp.worst_profit_ngn
     lines.append(f"💰 You put in: {code(naira(sp.total_ngn))}")
     if sp.worst_profit_ngn >= 0:
         lines.append(f"✅ You get back at least: {code(naira(back))}")
         lines.append(f"📈 Profit: <b>{esc(signed_naira(sp.worst_profit_ngn))}</b> whoever wins "
-                     f"(worst case {sp.worst_pct:+.2f}%)")
+                     f"(worst case {sp.worst_pct:+.2f}%, best {esc(signed_naira(sp.best_profit_ngn))})")
     else:
         lines.append(f"⚠️ worst case <b>{esc(signed_naira(sp.worst_profit_ngn))}</b> ({sp.worst_pct:+.2f}%)")
     if sp.scaled:
