@@ -125,6 +125,12 @@ class LiveMessage:
                     return
         self.last = time.monotonic()
 
+    def stop(self):
+        """Stop live edits without a final edit (caller edits the message itself)."""
+        self._closed = True
+        if self._task and not self._task.done():
+            self._task.cancel()
+
     async def finish(self, text, **kw):
         self._closed = True
         if self._task and not self._task.done():

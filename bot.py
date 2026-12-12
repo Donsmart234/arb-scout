@@ -122,11 +122,47 @@ def bet_links_kb(deal, amt, scanner) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup(rows) if rows else None
 
 
-async def send_deal(bot, state, scanner, deal, chat_id=None):
+BACK_LIST = InlineKeyboardButton("⬅️ Back to list", callback_data="back:0")
+
+
+def with_back(markup, *extra) -> InlineKeyboardMarkup:
+    rows = [list(r) for r in markup.inline_keyboard] if markup else []
+    return InlineKeyboardMarkup(rows + [list(extra) or [BACK_LIST]])
+
+
+async def tidy_delete(bot, chat_id, message_id):
+    """Best effort: remove an old bot (or command) message so the chat stays clean."""
+    if not message_id:
+        return
+    try:
+        await bot.delete_message(chat_id=chat_id, message_id=message_id)
+    except Exception:  # noqa: BLE001 - too old, already gone, or fake bot in tests
+        pass
+
+
+async def edit_or_send(bot, chat_id, message_id, text, markup=None):
+    """Edit the message in place; if Telegram refuses (too old / deleted), send a new one."""
+    if message_id:
+        try:
+            await bot.edit_message_text(text, chat_id=chat_id, message_id=message_id, parse_mode=ParseMode.HTML,
+                                        disable_web_page_preview=True, reply_markup=markup)
+            return message_id
+        except Exception as e:  # noqa: BLE001
+            if "not modified" in str(e).lower():
+                return message_id
+    msg = await bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, disable_web_page_preview=True,
+                                 reply_markup=markup)
+    return getattr(msg, "message_id", None)
+
+
+def deal_view(state, scanner, deal):
     rate, live = scanner.fx
-    await bot.send_message(chat_id or state.owner, fmt.deal_text(deal, float(state["bank"]), rate, live),
-                           parse_mode=ParseMode.HTML, disable_web_page_preview=True,
-                           reply_markup=kb(deal, float(state["bank"])))
+    return fmt.deal_text(deal, float(state["bank"]), rate, live), with_back(kb(deal, float(state["bank"])))
+
+
+async def send_deal(bot, state, scanner, deal, chat_id=None, message_id=None):
+    text, markup = deal_view(state, scanner, deal)
+    return await edit_or_send(bot, chat_id or state.owner, message_id, text, markup)
 
 
 async def run_and_alert(bot, state, scanner, announce_chat=None) -> dict:
@@ -137,8 +173,10 @@ async def run_and_alert(bot, state, scanner, announce_chat=None) -> dict:
     if announce_chat is not None and gh.enabled() and scanner.relay.stale(scanner.relay_needed() or ()):
         asked_relay = await gh.dispatch()   # never from POST /scan (the workflow itself calls that)
     if announce_chat is not None:
+        await tidy_delete(bot, announce_chat, state.data.get("scan_msg"))
         prog = Progress("🔎 Scanning…", scanner.source_names(state))
         msg = await bot.send_message(announce_chat, prog.text(), parse_mode=ParseMode.HTML)
+        state["scan_msg"] = getattr(msg, "message_id", None)
         live = LiveMessage(bot, announce_chat, msg.message_id, prog.text)
         prog.on_change = live.poke
     try:
@@ -147,12 +185,6 @@ async def run_and_alert(bot, state, scanner, announce_chat=None) -> dict:
         if live:
             await live.finish(f"⛔ <b>Scan failed</b> · {esc(type(e).__name__)}\n<i>/books shows source status.</i>")
         raise
-    if live:
-        text = summary_text(scanner, prog, summary)
-        if asked_relay:
-            text += ("\n<i>🔁 Asked GitHub for fresh relay data; it lands in ~3 min and the follow-up scan "
-                     "alerts anything new.</i>")
-        await live.finish(text)
     fresh = [d for d in scanner.deals
              if d.margin >= (float(state["min"]) if d.kind in ("sport", "boost") else d.margin)
              and should_alert(state["sent"], d.key, d.margin)]
@@ -168,11 +200,17 @@ async def run_and_alert(bot, state, scanner, announce_chat=None) -> dict:
         except Exception as e:  # noqa: BLE001
             log.warning("send failed: %s", type(e).__name__)
     summary["alerts_sent"] = sent
+    if live:
+        text = summary_text(scanner, prog, summary)
+        if asked_relay:
+            text += ("\n<i>🔁 Asked GitHub for fresh relay data; it lands in ~3 min and the follow-up scan "
+                     "alerts anything new.</i>")
+        if not sent:
+            text += ("\n\n😴 <b>Nothing new since my last list.</b> "
+                     + ("<i>/deals shows the current ones.</i>" if scanner.deals else
+                        "<i>No arbs right now. Next auto-scan within 6 h.</i>"))
+        await live.finish(text)
     await state.save()
-    if announce_chat is not None and not sent:
-        await bot.send_message(announce_chat, "😴 <b>No new deals since my last message.</b>"
-                               + ("\n<i>Tap /deals to see the current ones again.</i>" if scanner.deals else
-                                  "\n<i>No arbs right now. Next auto-scan within 6 h.</i>"), **HTML)
     return summary
 
 
@@ -226,6 +264,7 @@ async def scan_cmd(update, ctx):
     if scanner.lock.locked():
         await update.effective_message.reply_text("⏳ A scan is already running.")
         return
+    await tidy_delete(ctx.bot, update.effective_chat.id, update.effective_message.message_id)
     await run_and_alert(ctx.bot, state, scanner, announce_chat=update.effective_chat.id)
 
 
@@ -234,6 +273,7 @@ async def deals_cmd(update, ctx):
         return
     state, scanner = ctx_objs(ctx)
     await send_deals(ctx.bot, state, scanner, update.effective_chat.id)
+    await tidy_delete(ctx.bot, update.effective_chat.id, update.effective_message.message_id)
 
 
 def deals_kb(deals) -> InlineKeyboardMarkup:
@@ -242,11 +282,22 @@ def deals_kb(deals) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([btns[i:i + 5] for i in range(0, len(btns), 5)])
 
 
-async def send_deal_list(bot, state, scanner, deals, chat_id, title=""):
+def list_view(state, scanner, deals, title=""):
     deals = fmt.by_start(deals)[:10]
     rate, _ = scanner.fx
-    await bot.send_message(chat_id, fmt.deals_list(deals, float(state["bank"]), rate, title),
-                           parse_mode=ParseMode.HTML, disable_web_page_preview=True, reply_markup=deals_kb(deals))
+    text = fmt.deals_list(deals, float(state["bank"]), rate, title)
+    if len(scanner.deals) > 10 and not title:
+        text += f"\n<i>…and {len(scanner.deals) - 10} more (showing the soonest 10).</i>"
+    return text, deals_kb(deals)
+
+
+async def send_deal_list(bot, state, scanner, deals, chat_id, title=""):
+    """Only one deal list lives in the chat: the old one is deleted when a new one is sent."""
+    text, markup = list_view(state, scanner, deals, title)
+    await tidy_delete(bot, chat_id, state.data.get("list_msg"))
+    msg = await bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, disable_web_page_preview=True,
+                                 reply_markup=markup)
+    state["list_msg"] = getattr(msg, "message_id", None)
 
 
 async def send_deals(bot, state, scanner, chat_id):
@@ -255,8 +306,7 @@ async def send_deals(bot, state, scanner, chat_id):
                                **HTML)
         return
     await send_deal_list(bot, state, scanner, scanner.deals, chat_id)
-    if len(scanner.deals) > 10:
-        await bot.send_message(chat_id, f"<i>…and {len(scanner.deals) - 10} more (showing the soonest 10).</i>", **HTML)
+    await state.save()
 
 
 def _num(s):
@@ -393,36 +443,50 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if kind == "go":
         await on_quick(q, ctx, state, scanner, n)
         return
+    if kind == "back":
+        await q.answer()
+        if not scanner.deals:
+            await edit_or_send(ctx.bot, q.message.chat_id, q.message.message_id,
+                               "📊 <b>No open opportunities</b> right now.\n<i>/scan to check now.</i>")
+            return
+        text, markup = list_view(state, scanner, scanner.deals)
+        state["list_msg"] = await edit_or_send(ctx.bot, q.message.chat_id, q.message.message_id, text, markup)
+        return
     deal = next((d for d in scanner.deals if str(d.num) == n), None)
     if not deal:
         await q.answer("That deal expired (the bot restarted or rescanned). /deals for current ones.", show_alert=True)
         return
-    if kind == "det":
+    if kind in ("det", "deal"):
         await q.answer()
-        await send_deal(ctx.bot, state, scanner, deal, q.message.chat_id)
+        await send_deal(ctx.bot, state, scanner, deal, q.message.chat_id, q.message.message_id)
         return
     if kind == "split":
         await q.answer()
         amt = float(state["bank"])
-        await q.message.reply_text(split_text(deal, amt, scanner), reply_markup=bet_links_kb(deal, amt, scanner),
-                                   **HTML)
+        markup = with_back(bet_links_kb(deal, amt, scanner),
+                           InlineKeyboardButton("⬅️ Back to deal", callback_data=f"deal:{deal.num}"), BACK_LIST)
+        await edit_or_send(ctx.bot, q.message.chat_id, q.message.message_id, split_text(deal, amt, scanner), markup)
     elif kind == "ref":
         await q.answer("Re-checking odds…")
         books = sorted({lg.rec.book for lg in deal.legs})
         prog = Progress(f"🔄 Refreshing #{deal.num}", ["FX rate"] + books)
-        msg = await q.message.reply_text(prog.text(), parse_mode=ParseMode.HTML)
-        live = LiveMessage(ctx.bot, msg.chat_id, msg.message_id, prog.text)
+        live = LiveMessage(ctx.bot, q.message.chat_id, q.message.message_id, prog.text)
+        await live._edit(prog.text(), reply_markup=None)
         prog.on_change = live.poke
         new = await scanner.refresh(deal, progress=prog)
         if not new or new.margin <= 0:
-            await live.finish(f"💨 <b>#{deal.num} is gone</b> · {esc(deal.title)}\n"
-                              + (f"<i>Now {new.margin:+.2f}% (was {deal.margin:+.2f}%).</i>" if new
-                                 else "<i>Prices no longer available.</i>"))
+            live.stop()
+            await edit_or_send(ctx.bot, q.message.chat_id, q.message.message_id,
+                               f"💨 <b>#{deal.num} is gone</b> · {esc(deal.title)}\n"
+                               + (f"<i>Now {new.margin:+.2f}% (was {deal.margin:+.2f}%).</i>" if new
+                                  else "<i>Prices no longer available.</i>"),
+                               InlineKeyboardMarkup([[BACK_LIST]]))
             return
-        await live.finish(f"🔄 <b>#{deal.num} refreshed</b> · now <b>{new.margin:+.2f}%</b> "
-                          f"<i>(was {deal.margin:+.2f}%)</i>")
+        live.stop()
         scanner.deals = [new if d.num == deal.num else d for d in scanner.deals]
-        await send_deal(ctx.bot, state, scanner, new, q.message.chat_id)
+        text, markup = deal_view(state, scanner, new)
+        text = (f"🔄 <i>Odds re-checked just now · {new.margin:+.2f}% (was {deal.margin:+.2f}%)</i>\n\n" + text)
+        await edit_or_send(ctx.bot, q.message.chat_id, q.message.message_id, text, markup)
 
 
 async def on_quick(q, ctx, state, scanner, what):
