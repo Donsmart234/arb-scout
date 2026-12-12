@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: arb-scout
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: SCAN_TOKEN
+        sync: false
+      - key: OWNER_CHAT_ID
+        sync: false
+      - key: BANK_NGN
+        value: "70000"
+      - key: MIN_MARGIN
+        value: "2"

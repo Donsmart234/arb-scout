@@ -1,0 +1,46 @@
+[
+ {
+  "currency_pair": "XRP_USDT",
+  "last": "0.7792",
+  "lowest_ask": "0.7793",
+  "highest_bid": "0.7792",
+  "change_percentage": "-0.53",
+  "base_volume": "39398797.7",
+  "quote_volume": "30448585.21744",
+  "high_24h": "0.7853",
+  "low_24h": "0.7605"
+ },
+ {
+  "currency_pair": "BTC_USDT",
+  "last": "47575.1",
+  "lowest_ask": "47575.2",
+  "highest_bid": "47575.1",
+  "change_percentage": "1.76",
+  "base_volume": "14807.81334",
+  "quote_volume": "692759347.1601558",
+  "high_24h": "47743.8",
+  "low_24h": "45651.9"
+ },
+ {
+  "currency_pair": "SOL_USDT",
+  "last": "57.9",
+  "lowest_ask": "57.91",
+  "highest_bid": "57.9",
+  "change_percentage": "0.24",
+  "base_volume": "1672859.703",
+  "quote_volume": "95280185.21401",
+  "high_24h": "58.15",
+  "low_24h": "55.97"
+ },
+ {
+  "currency_pair": "ETH_USDT",
+  "last": "1461.77",
+  "lowest_ask": "1461.71",
+  "highest_bid": "1461.7",
+  "change_percentage": "1.03",
+  "base_volume": "148954.9194",
+  "quote_volume": "215180133.847474",
+  "high_24h": "1467.38",
+  "low_24h": "1411.76"
+ }
+]

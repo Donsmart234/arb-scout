@@ -1,0 +1,23 @@
+{
+ "currency": "SOL",
+ "name": "Solana",
+ "delisted": false,
+ "withdraw_disabled": false,
+ "withdraw_delayed": false,
+ "deposit_disabled": false,
+ "trade_disabled": false,
+ "fixed_rate": "",
+ "chain": "SOL",
+ "chains": [
+  {
+   "name": "SOL",
+   "addr": "",
+   "withdraw_disabled": false,
+   "withdraw_delayed": false,
+   "deposit_disabled": false
+  }
+ ],
+ "total_supply": "∞",
+ "market_cap": "34208334871.920307",
+ "category": []
+}

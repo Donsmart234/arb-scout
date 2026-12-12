@@ -1,0 +1,36 @@
+{
+ "code": "200000",
+ "data": {
+  "currency": "SOL",
+  "name": "SOL",
+  "fullName": "Solana",
+  "precision": 8,
+  "confirms": null,
+  "contractAddress": null,
+  "isMarginEnabled": true,
+  "isDebitEnabled": true,
+  "chains": [
+   {
+    "chainName": "SOL",
+    "chainId": "sol",
+    "withdrawalMinSize": "0.016",
+    "withdrawMinSize": "0.016",
+    "depositMinSize": "0.001",
+    "withdrawFeeRate": "0",
+    "withdrawalMinFee": "0.008",
+    "withdrawMinFee": "0.008",
+    "isWithdrawEnabled": true,
+    "isDepositEnabled": true,
+    "confirms": 200,
+    "preConfirms": 200,
+    "contractAddress": "",
+    "withdrawPrecision": 8,
+    "maxWithdraw": null,
+    "maxDeposit": null,
+    "needTag": false,
+    "addressRegex": "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
+    "memoRegex": ""
+   }
+  ]
+ }
+}

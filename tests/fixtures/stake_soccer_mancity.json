@@ -1,0 +1,959 @@
+{
+ "data": {
+  "slugSport": {
+   "tournamentList": [
+    {
+     "name": "Premier League",
+     "slug": "premier-league",
+     "category": {
+      "slug": "england"
+     },
+     "fixtureList": [
+      {
+       "slug": "1797096600000-manchester-city-chelsea",
+       "extId": "sr:match:72221492",
+       "status": "active",
+       "data": {
+        "startTime": "Sat, 12 Dec 2026 17:30:00 GMT",
+        "competitors": [
+         {
+          "name": "Manchester City",
+          "extId": "sr:competitor:17"
+         },
+         {
+          "name": "Chelsea",
+          "extId": "sr:competitor:38"
+         }
+        ]
+       },
+       "incentives": [
+        {
+         "type": "ENHANCED_PRICE",
+         "market": "1",
+         "startDate": "Mon, 07 Dec 2026 01:36:08 GMT",
+         "endDate": "Sat, 12 Dec 2026 17:30:00 GMT"
+        },
+        {
+         "type": "ENHANCED_PRICE",
+         "market": "1",
+         "startDate": "Mon, 07 Dec 2026 01:36:08 GMT",
+         "endDate": "Sat, 12 Dec 2026 17:30:00 GMT"
+        }
+       ],
+       "groups": [
+        {
+         "templates": [
+          {
+           "markets": [
+            {
+             "extId": "1",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City",
+               "odds": 1.55,
+               "active": true,
+               "extId": "1"
+              },
+              {
+               "name": "Draw",
+               "odds": 4.5,
+               "active": true,
+               "extId": "2"
+              },
+              {
+               "name": "Chelsea",
+               "odds": 4.9,
+               "active": true,
+               "extId": "3"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "1601",
+             "specifiers": "xup=1",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City",
+               "odds": 1.3,
+               "active": true,
+               "extId": "1"
+              },
+              {
+               "name": "Draw",
+               "odds": 4.3,
+               "active": true,
+               "extId": "2"
+              },
+              {
+               "name": "Chelsea",
+               "odds": 2.28,
+               "active": true,
+               "extId": "3"
+              }
+             ]
+            },
+            {
+             "extId": "1601",
+             "specifiers": "xup=2",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City",
+               "odds": 1.54,
+               "active": true,
+               "extId": "1"
+              },
+              {
+               "name": "Draw",
+               "odds": 4.3,
+               "active": true,
+               "extId": "2"
+              },
+              {
+               "name": "Chelsea",
+               "odds": 4.2,
+               "active": true,
+               "extId": "3"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "11",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City",
+               "odds": 1.26,
+               "active": true,
+               "extId": "4"
+              },
+              {
+               "name": "Chelsea",
+               "odds": 3.5,
+               "active": true,
+               "extId": "5"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "29",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Yes",
+               "odds": 1.51,
+               "active": true,
+               "extId": "74"
+              },
+              {
+               "name": "No",
+               "odds": 2.39,
+               "active": true,
+               "extId": "76"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "10",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City or Chelsea",
+               "odds": 1.21,
+               "active": true,
+               "extId": "10"
+              },
+              {
+               "name": "Draw or Chelsea",
+               "odds": 2.3,
+               "active": true,
+               "extId": "11"
+              },
+              {
+               "name": "Manchester City or Draw",
+               "odds": 1.19,
+               "active": true,
+               "extId": "9"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "18",
+             "specifiers": "total=2",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 2",
+               "odds": 1.17,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 2",
+               "odds": 4.7,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=2.25",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 2.25",
+               "odds": 1.3,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 2.25",
+               "odds": 3.35,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=2.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 2.5",
+               "odds": 1.43,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 2.5",
+               "odds": 2.7,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=2.75",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 2.75",
+               "odds": 1.52,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 2.75",
+               "odds": 2.44,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=3",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 3",
+               "odds": 1.64,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 3",
+               "odds": 2.16,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=3.25",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 3.25",
+               "odds": 1.85,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 3.25",
+               "odds": 1.89,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=3.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 3.5",
+               "odds": 2.05,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 3.5",
+               "odds": 1.72,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=3.75",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 3.75",
+               "odds": 2.33,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 3.75",
+               "odds": 1.56,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=4",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 4",
+               "odds": 2.8,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 4",
+               "odds": 1.41,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=4.25",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 4.25",
+               "odds": 3.05,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 4.25",
+               "odds": 1.35,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=4.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 4.5",
+               "odds": 3.35,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 4.5",
+               "odds": 1.3,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "16",
+             "specifiers": "hcp=0",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City (0)",
+               "odds": 1.25,
+               "active": true,
+               "extId": "1714"
+              },
+              {
+               "name": "Chelsea (0)",
+               "odds": 3.7,
+               "active": true,
+               "extId": "1715"
+              }
+             ]
+            },
+            {
+             "extId": "16",
+             "specifiers": "hcp=-0.25",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City (-0.25)",
+               "odds": 1.41,
+               "active": true,
+               "extId": "1714"
+              },
+              {
+               "name": "Chelsea (0.25)",
+               "odds": 2.8,
+               "active": true,
+               "extId": "1715"
+              }
+             ]
+            },
+            {
+             "extId": "16",
+             "specifiers": "hcp=0.25",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City (0.25)",
+               "odds": 1.21,
+               "active": true,
+               "extId": "1714"
+              },
+              {
+               "name": "Chelsea (-0.25)",
+               "odds": 4.1,
+               "active": true,
+               "extId": "1715"
+              }
+             ]
+            },
+            {
+             "extId": "16",
+             "specifiers": "hcp=-0.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City (-0.5)",
+               "odds": 1.56,
+               "active": true,
+               "extId": "1714"
+              },
+              {
+               "name": "Chelsea (0.5)",
+               "odds": 2.32,
+               "active": true,
+               "extId": "1715"
+              }
+             ]
+            },
+            {
+             "extId": "16",
+             "specifiers": "hcp=-0.75",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City (-0.75)",
+               "odds": 1.69,
+               "active": true,
+               "extId": "1714"
+              },
+              {
+               "name": "Chelsea (0.75)",
+               "odds": 2.08,
+               "active": true,
+               "extId": "1715"
+              }
+             ]
+            },
+            {
+             "extId": "16",
+             "specifiers": "hcp=-1",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City (-1)",
+               "odds": 1.9,
+               "active": true,
+               "extId": "1714"
+              },
+              {
+               "name": "Chelsea (1)",
+               "odds": 1.84,
+               "active": true,
+               "extId": "1715"
+              }
+             ]
+            },
+            {
+             "extId": "16",
+             "specifiers": "hcp=-1.25",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City (-1.25)",
+               "odds": 2.14,
+               "active": true,
+               "extId": "1714"
+              },
+              {
+               "name": "Chelsea (1.25)",
+               "odds": 1.66,
+               "active": true,
+               "extId": "1715"
+              }
+             ]
+            },
+            {
+             "extId": "16",
+             "specifiers": "hcp=-1.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City (-1.5)",
+               "odds": 2.38,
+               "active": true,
+               "extId": "1714"
+              },
+              {
+               "name": "Chelsea (1.5)",
+               "odds": 1.54,
+               "active": true,
+               "extId": "1715"
+              }
+             ]
+            },
+            {
+             "extId": "16",
+             "specifiers": "hcp=-1.75",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City (-1.75)",
+               "odds": 2.8,
+               "active": true,
+               "extId": "1714"
+              },
+              {
+               "name": "Chelsea (1.75)",
+               "odds": 1.41,
+               "active": true,
+               "extId": "1715"
+              }
+             ]
+            },
+            {
+             "extId": "16",
+             "specifiers": "hcp=-2",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City (-2)",
+               "odds": 3.5,
+               "active": true,
+               "extId": "1714"
+              },
+              {
+               "name": "Chelsea (2)",
+               "odds": 1.28,
+               "active": true,
+               "extId": "1715"
+              }
+             ]
+            },
+            {
+             "extId": "16",
+             "specifiers": "hcp=-2.25",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City (-2.25)",
+               "odds": 3.8,
+               "active": true,
+               "extId": "1714"
+              },
+              {
+               "name": "Chelsea (2.25)",
+               "odds": 1.24,
+               "active": true,
+               "extId": "1715"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "40",
+             "specifiers": "type=prematch",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Foden, Phil",
+               "odds": 3.1,
+               "active": true,
+               "extId": "sr:player:1047129"
+              },
+              {
+               "name": "Neto, Pedro",
+               "odds": 5.2,
+               "active": true,
+               "extId": "sr:player:1115761"
+              },
+              {
+               "name": "Maxence Lacroix",
+               "odds": 16,
+               "active": true,
+               "extId": "sr:player:1132173"
+              },
+              {
+               "name": "Jeremy Doku",
+               "odds": 3.55,
+               "active": true,
+               "extId": "sr:player:1297614"
+              },
+              {
+               "name": "Kovacic, Mateo",
+               "odds": 6.6,
+               "active": true,
+               "extId": "sr:player:136710"
+              },
+              {
+               "name": "Fofana, Wesley",
+               "odds": 17,
+               "active": true,
+               "extId": "sr:player:1402953"
+              },
+              {
+               "name": "Rayan Ait-Nouri",
+               "odds": 6.4,
+               "active": true,
+               "extId": "sr:player:1432949"
+              },
+              {
+               "name": "Semenyo, Antoine",
+               "odds": 2.7,
+               "active": true,
+               "extId": "sr:player:1480070"
+              },
+              {
+               "name": "Matheus Nunes",
+               "odds": 12,
+               "active": true,
+               "extId": "sr:player:1560920"
+              },
+              {
+               "name": "Rogers, Morgan",
+               "odds": 4.5,
+               "active": true,
+               "extId": "sr:player:1577506"
+              },
+              {
+               "name": "Rayan Cherki",
+               "odds": 3.05,
+               "active": true,
+               "extId": "sr:player:1601352"
+              },
+              {
+               "name": "Anderson, Elliot",
+               "odds": 7.4,
+               "active": true,
+               "extId": "sr:player:1635776"
+              },
+              {
+               "name": "Gvardiol, Josko",
+               "odds": 9.4,
+               "active": true,
+               "extId": "sr:player:1645860"
+              },
+              {
+               "name": "Enzo Fernandez",
+               "odds": 4,
+               "active": true,
+               "extId": "sr:player:1696477"
+              },
+              {
+               "name": "Pedro, Joao",
+               "odds": 3.2,
+               "active": true,
+               "extId": "sr:player:1710063"
+              },
+              {
+               "name": "Palmer, Cole",
+               "odds": 3.55,
+               "active": true,
+               "extId": "sr:player:1737609"
+              },
+              {
+               "name": "Caicedo, Moises",
+               "odds": 13,
+               "active": true,
+               "extId": "sr:player:1796106"
+              },
+              {
+               "name": "Colwill, Levi",
+               "odds": 16,
+               "active": true,
+               "extId": "sr:player:1947798"
+              },
+              {
+               "name": "Malo Gusto",
+               "odds": 16,
+               "active": true,
+               "extId": "sr:player:1948364"
+              },
+              {
+               "name": "Chavarria, Pep",
+               "odds": 15,
+               "active": true,
+               "extId": "sr:player:2056455"
+              },
+              {
+               "name": "Emegha, Emanuel",
+               "odds": 3.3,
+               "active": true,
+               "extId": "sr:player:2064967"
+              },
+              {
+               "name": "Ndiaye, Iliman",
+               "odds": 3.55,
+               "active": true,
+               "extId": "sr:player:2120122"
+              },
+              {
+               "name": "Barco, Valentin",
+               "odds": 10,
+               "active": true,
+               "extId": "sr:player:2184512"
+              },
+              {
+               "name": "Lavia, Romeo",
+               "odds": 12,
+               "active": true,
+               "extId": "sr:player:2221794"
+              },
+              {
+               "name": "Lewis, Rico",
+               "odds": 11,
+               "active": true,
+               "extId": "sr:player:2246775"
+              },
+              {
+               "name": "Bynoe Gittens, Jamie",
+               "odds": 5.4,
+               "active": true,
+               "extId": "sr:player:2265039"
+              },
+              {
+               "name": "Nico O Reilly",
+               "odds": 6.8,
+               "active": true,
+               "extId": "sr:player:2265485"
+              },
+              {
+               "name": "Khusanov, Abdukodir",
+               "odds": 12,
+               "active": true,
+               "extId": "sr:player:2343559"
+              },
+              {
+               "name": "Acheampong, Josh",
+               "odds": 16,
+               "active": true,
+               "extId": "sr:player:2464223"
+              },
+              {
+               "name": "Palestra, Marco",
+               "odds": 16,
+               "active": true,
+               "extId": "sr:player:2604003"
+              },
+              {
+               "name": "Andrade Elias, Allan",
+               "odds": 3.5,
+               "active": true,
+               "extId": "sr:player:2609101"
+              },
+              {
+               "name": "Quenda, Geovany Tcherno",
+               "odds": 6.2,
+               "active": true,
+               "extId": "sr:player:2610683"
+              },
+              {
+               "name": "Ayyoub Bouaddi",
+               "odds": 9.2,
+               "active": true,
+               "extId": "sr:player:2699064"
+              },
+              {
+               "name": "Reis, Vitor",
+               "odds": 13,
+               "active": true,
+               "extId": "sr:player:2714228"
+              },
+              {
+               "name": "Estevao",
+               "odds": 4.4,
+               "active": true,
+               "extId": "sr:player:2714244"
+              },
+              {
+               "name": "McAidoo, Ryan",
+               "odds": 3.75,
+               "active": true,
+               "extId": "sr:player:2781417"
+              },
+              {
+               "name": "Braithwaite, Kaden",
+               "odds": 11,
+               "active": true,
+               "extId": "sr:player:2865447"
+              },
+              {
+               "name": "Samba, Floyd",
+               "odds": 2.32,
+               "active": true,
+               "extId": "sr:player:3060345"
+              },
+              {
+               "name": "Subuloye, Olutayo",
+               "odds": 15,
+               "active": true,
+               "extId": "sr:player:3083680"
+              },
+              {
+               "name": "Nicoll-Jazuli, Mahdi",
+               "odds": 8.8,
+               "active": true,
+               "extId": "sr:player:3083792"
+              },
+              {
+               "name": "Ruben Dias",
+               "odds": 12,
+               "active": true,
+               "extId": "sr:player:318941"
+              },
+              {
+               "name": "Oliver, Dexter",
+               "odds": 2.9,
+               "active": true,
+               "extId": "sr:player:3287596"
+              },
+              {
+               "name": "Welbeck, Danny",
+               "odds": 3.45,
+               "active": true,
+               "extId": "sr:player:33902"
+              },
+              {
+               "name": "Henderson, Jordan",
+               "odds": 14,
+               "active": true,
+               "extId": "sr:player:42694"
+              },
+              {
+               "name": "Guehi, Marc",
+               "odds": 11,
+               "active": true,
+               "extId": "sr:player:936120"
+              },
+              {
+               "name": "Erling Haaland",
+               "odds": 1.6,
+               "active": true,
+               "extId": "sr:player:991181"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "templates": [
+          {
+           "markets": [
+            {
+             "extId": "1",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Manchester City",
+               "odds": 1.55,
+               "active": true,
+               "extId": "1"
+              },
+              {
+               "name": "Draw",
+               "odds": 4.5,
+               "active": true,
+               "extId": "2"
+              },
+              {
+               "name": "Chelsea",
+               "odds": 4.9,
+               "active": true,
+               "extId": "3"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

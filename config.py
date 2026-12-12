@@ -1,0 +1,43 @@
+"""All settings come from the environment. Secrets are never logged."""
+import os
+
+
+def _f(name, default):
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return float(default)
+
+
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+SCAN_TOKEN = os.environ.get("SCAN_TOKEN", "").strip()
+OWNER_CHAT_ID = os.environ.get("OWNER_CHAT_ID", "").strip()
+PUBLIC_URL = (os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+PORT = int(os.environ.get("PORT", "0") or 0)
+TZ = os.environ.get("TZ_NAME", "Africa/Lagos")
+
+BANK_NGN = _f("BANK_NGN", 70000)
+MIN_MARGIN = _f("MIN_MARGIN", 2)                 # % worst-case return for sports arbs
+CBANK_USD = _f("CBANK_USD", 50)
+MIN_CRYPTO_MARGIN = _f("MIN_CRYPTO_MARGIN", 1)   # % net
+MIN_P2P_MARGIN = _f("MIN_P2P_MARGIN", 1.5)       # % net
+MIN_NFT_MARGIN = _f("MIN_NFT_MARGIN", 3)         # % net
+CEX_TAKER_FEE = _f("CEX_TAKER_FEE", 0.1)         # % per exchange (override per exchange: FEE_OKX=0.08 ...)
+P2P_FEE = _f("P2P_FEE", 0.0)                     # % per side (Bybit/Binance P2P takers pay 0 today)
+NFT_MARKET_FEE = _f("NFT_MARKET_FEE", 2.0)       # % Magic Eden taker fee per side (estimate)
+STAKE_BOOST_FACTOR = _f("STAKE_BOOST_FACTOR", 1.5)  # observed 2026-12-12: boosted = 1.5 x normal
+STAKE_BOOST_MAX_USD = _f("STAKE_BOOST_MAX_USD", 30)
+CRYPTO_ON = os.environ.get("CRYPTO_ON", "1") not in ("0", "false", "off")
+NFT_ON = os.environ.get("NFT_ON", "1") not in ("0", "false", "off")
+
+MIN_START_MIN = 10
+MAX_START_H = 72
+SPORT_REQUEST_BUDGET = 200
+CONCURRENCY = 4
+TIMEOUT_S = 15
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/131.0.0.0 Safari/537.36")
+
+
+def fee_for(exchange: str) -> float:
+    return _f("FEE_" + exchange.upper(), CEX_TAKER_FEE)

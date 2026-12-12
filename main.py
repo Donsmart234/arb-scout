@@ -1,0 +1,128 @@
+"""Entry point: aiohttp server (/health, POST /scan, /telegram webhook) + PTB application.
+Webhook mode when PUBLIC_URL / RENDER_EXTERNAL_URL is set, else long polling (local use)."""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import logging
+import signal
+
+from aiohttp import web
+from telegram import Update
+from telegram.ext import Application
+from telegram.request import HTTPXRequest
+
+import bot
+import config
+from scanner import Scanner
+from state import State
+
+logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
+for noisy in ("httpx", "urllib3"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)   # httpx logs URLs that contain the bot token
+log = logging.getLogger("main")
+WEBHOOK_PATH = "/telegram"
+
+
+def secret_token() -> str:
+    return hashlib.sha256(("arbwh:" + config.TELEGRAM_BOT_TOKEN).encode()).hexdigest()[:48]
+
+
+def build_web(app: Application | None, state, scanner) -> web.Application:
+    w = web.Application(client_max_size=256 * 1024)
+
+    async def health(_r):
+        return web.json_response({"ok": True, "owner": state.owner is not None,
+                                  "last_scan": scanner.last_scan.get("at"), "scanning": scanner.lock.locked()})
+
+    async def scan(r):
+        tok = r.headers.get("X-Scan-Token", "")
+        if not config.SCAN_TOKEN or not hmac.compare_digest(tok, config.SCAN_TOKEN):
+            return web.Response(status=403, text="forbidden")
+        if scanner.lock.locked():
+            return web.json_response({"ok": True, "status": "already scanning"})
+        if app is None or state.owner is None:
+            summary = await scanner.scan(state)
+            return web.json_response({"ok": True, "note": "no owner yet; alerts not sent", **summary})
+        summary = await bot.run_and_alert(app.bot, state, scanner)
+        return web.json_response({"ok": True, **summary})
+
+    w.router.add_get("/health", health)
+    w.router.add_get("/", health)
+    w.router.add_post("/scan", scan)
+    if app is not None and config.PUBLIC_URL:
+        sec = secret_token()
+
+        async def tg_hook(request):
+            if not hmac.compare_digest(request.headers.get("X-Telegram-Bot-Api-Secret-Token", ""), sec):
+                return web.Response(status=403)
+            try:
+                data = await request.json()
+            except Exception:  # noqa: BLE001
+                return web.Response(status=400)
+            await app.update_queue.put(Update.de_json(data, app.bot))
+            return web.Response(text="ok")
+
+        w.router.add_post(WEBHOOK_PATH, tg_hook)
+    return w
+
+
+async def run():
+    if not config.TELEGRAM_BOT_TOKEN:
+        raise SystemExit("TELEGRAM_BOT_TOKEN is not set")
+    webhook = bool(config.PUBLIC_URL)
+    req = HTTPXRequest(connect_timeout=20, read_timeout=30, write_timeout=30, pool_timeout=10)
+    b = Application.builder().token(config.TELEGRAM_BOT_TOKEN).request(req).concurrent_updates(True)
+    if webhook:
+        b = b.updater(None)
+    app = b.build()
+    state, scanner = State(), Scanner()
+    app.bot_data.update(state=state, scanner=scanner)
+    bot.register(app)
+
+    runner = web.AppRunner(build_web(app, state, scanner))
+    await runner.setup()
+    port = config.PORT or 8080
+    await web.TCPSite(runner, "0.0.0.0", port).start()
+    log.info("http on :%s", port)
+
+    for attempt in range(1, 9):
+        try:
+            await app.initialize()
+            break
+        except Exception as e:  # noqa: BLE001
+            log.warning("telegram init failed (%s): %s", attempt, type(e).__name__)
+            await asyncio.sleep(min(60, 5 * attempt))
+    else:
+        raise SystemExit("cannot reach Telegram")
+    await state.load(app.bot)
+    log.info("owner=%s", "set" if state.owner else "unclaimed")
+    await bot.post_init(app)
+    await app.start()
+    if webhook:
+        await app.bot.set_webhook(config.PUBLIC_URL + WEBHOOK_PATH, secret_token=secret_token(),
+                                  allowed_updates=["message", "callback_query"])
+        log.info("webhook mode")
+    else:
+        await app.bot.delete_webhook()
+        await app.updater.start_polling(allowed_updates=["message", "callback_query"])
+        log.info("polling mode")
+
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for s in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(s, stop.set)
+        except NotImplementedError:
+            pass
+    await stop.wait()
+    if not webhook:
+        await app.updater.stop()
+    await app.stop()
+    await runner.cleanup()
+    await app.shutdown()
+
+
+if __name__ == "__main__":
+    asyncio.run(run())

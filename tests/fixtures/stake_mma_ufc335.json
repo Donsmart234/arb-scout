@@ -1,0 +1,1178 @@
+{
+ "data": {
+  "slugSport": {
+   "tournamentList": [
+    {
+     "name": "UFC 335: Oliveira vs. Lopes",
+     "slug": "ufc-335-oliveira-vs-lopes",
+     "category": {
+      "slug": "ufc"
+     },
+     "fixtureList": [
+      {
+       "slug": "1797130800000-alex-pereira-sergei-pavlovich",
+       "extId": "sr:match:77426592",
+       "status": "active",
+       "data": {
+        "startTime": "Sun, 13 Dec 2026 03:00:00 GMT",
+        "competitors": [
+         {
+          "name": "Alex Pereira",
+          "extId": "sr:competitor:837536"
+         },
+         {
+          "name": "Sergei Pavlovich",
+          "extId": "sr:competitor:515358"
+         }
+        ]
+       },
+       "incentives": [
+        {
+         "type": "ENHANCED_PRICE",
+         "market": "186",
+         "startDate": "Mon, 07 Dec 2026 07:00:00 GMT",
+         "endDate": "Sun, 13 Dec 2026 03:15:00 GMT"
+        },
+        {
+         "type": "ENHANCED_PRICE",
+         "market": "186",
+         "startDate": "Mon, 07 Dec 2026 07:00:00 GMT",
+         "endDate": "Sun, 13 Dec 2026 03:15:00 GMT"
+        }
+       ],
+       "groups": [
+        {
+         "templates": [
+          {
+           "markets": [
+            {
+             "extId": "186",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Alex Pereira",
+               "odds": 2.48,
+               "active": true,
+               "extId": "4"
+              },
+              {
+               "name": "Sergei Pavlovich",
+               "odds": 1.57,
+               "active": true,
+               "extId": "5"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "910",
+             "specifiers": "variant=sr:winning_method:ko_submission_decision",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Alex Pereira By KO",
+               "odds": 2.65,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1346"
+              },
+              {
+               "name": "Alex Pereira By Submission",
+               "odds": 22,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1347"
+              },
+              {
+               "name": "Alex Pereira By Decision",
+               "odds": 9.4,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1348"
+              },
+              {
+               "name": "Draw",
+               "odds": 60,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1349"
+              },
+              {
+               "name": "Sergei Pavlovich By KO",
+               "odds": 1.73,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1350"
+              },
+              {
+               "name": "Sergei Pavlovich By Submission",
+               "odds": 20,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1351"
+              },
+              {
+               "name": "Sergei Pavlovich By Decision",
+               "odds": 5.8,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1352"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "912",
+             "specifiers": "variant=sr:winner_and_rounds:5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Alex Pereira & 1",
+               "odds": 5.4,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1362"
+              },
+              {
+               "name": "Alex Pereira & 2",
+               "odds": 8.4,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1363"
+              },
+              {
+               "name": "Alex Pereira & 3",
+               "odds": 16,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1364"
+              },
+              {
+               "name": "Alex Pereira & 4",
+               "odds": 24,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1365"
+              },
+              {
+               "name": "Alex Pereira & 5",
+               "odds": 30,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1366"
+              },
+              {
+               "name": "Alex Pereira & decision",
+               "odds": 10,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1367"
+              },
+              {
+               "name": "Draw",
+               "odds": 70,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1368"
+              },
+              {
+               "name": "Sergei Pavlovich & 1",
+               "odds": 3.3,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1369"
+              },
+              {
+               "name": "Sergei Pavlovich & 2",
+               "odds": 5.4,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1370"
+              },
+              {
+               "name": "Sergei Pavlovich & 3",
+               "odds": 10,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1371"
+              },
+              {
+               "name": "Sergei Pavlovich & 4",
+               "odds": 21,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1372"
+              },
+              {
+               "name": "Sergei Pavlovich & 5",
+               "odds": 26,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1373"
+              },
+              {
+               "name": "Sergei Pavlovich & decision",
+               "odds": 6.2,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1374"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "911",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Yes",
+               "odds": 4.2,
+               "active": true,
+               "extId": "74"
+              },
+              {
+               "name": "No",
+               "odds": 1.2,
+               "active": true,
+               "extId": "76"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "18",
+             "specifiers": "total=1.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 1.5",
+               "odds": 1.88,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 1.5",
+               "odds": 1.93,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=2.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 2.5",
+               "odds": 2.6,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 2.5",
+               "odds": 1.5,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=3.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 3.5",
+               "odds": 3.45,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 3.5",
+               "odds": 1.31,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=4.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 4.5",
+               "odds": 4.1,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 4.5",
+               "odds": 1.24,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "1892",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Yes",
+               "odds": 1.27,
+               "active": true,
+               "extId": "74"
+              },
+              {
+               "name": "No",
+               "odds": 3.2,
+               "active": true,
+               "extId": "76"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "1891",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Yes",
+               "odds": 7.8,
+               "active": true,
+               "extId": "74"
+              },
+              {
+               "name": "No",
+               "odds": 1.03,
+               "active": true,
+               "extId": "76"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "1898",
+             "specifiers": "variant=sr:alternate_winning_group_of_rounds:5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Round 1 or 2",
+               "odds": 1.54,
+               "active": true,
+               "extId": "sr:alternate_winning_group_of_rounds:5:2379"
+              },
+              {
+               "name": "Round 3 or 4",
+               "odds": 4.6,
+               "active": true,
+               "extId": "sr:alternate_winning_group_of_rounds:5:2380"
+              },
+              {
+               "name": "Round 5 or decision",
+               "odds": 3.45,
+               "active": true,
+               "extId": "sr:alternate_winning_group_of_rounds:5:2381"
+              },
+              {
+               "name": "Draw",
+               "odds": 80,
+               "active": true,
+               "extId": "sr:alternate_winning_group_of_rounds:5:2382"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "templates": [
+          {
+           "markets": [
+            {
+             "extId": "186",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Alex Pereira",
+               "odds": 2.48,
+               "active": true,
+               "extId": "4"
+              },
+              {
+               "name": "Sergei Pavlovich",
+               "odds": 1.57,
+               "active": true,
+               "extId": "5"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "slug": "46979439-oliveira-charles-diego-lopes",
+       "extId": "sr:match:75445096",
+       "status": "active",
+       "data": {
+        "startTime": "Sun, 13 Dec 2026 03:20:00 GMT",
+        "competitors": [
+         {
+          "name": "Charles Oliveira",
+          "extId": "sr:competitor:542119"
+         },
+         {
+          "name": "Diego Lopes",
+          "extId": "sr:competitor:830786"
+         }
+        ]
+       },
+       "incentives": [
+        {
+         "type": "ENHANCED_PRICE",
+         "market": "186",
+         "startDate": "Mon, 07 Dec 2026 07:00:00 GMT",
+         "endDate": "Sun, 13 Dec 2026 03:35:00 GMT"
+        },
+        {
+         "type": "ENHANCED_PRICE",
+         "market": "186",
+         "startDate": "Mon, 07 Dec 2026 07:00:00 GMT",
+         "endDate": "Sun, 13 Dec 2026 03:35:00 GMT"
+        }
+       ],
+       "groups": [
+        {
+         "templates": [
+          {
+           "markets": [
+            {
+             "extId": "186",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Charles Oliveira",
+               "odds": 1.66,
+               "active": true,
+               "extId": "4"
+              },
+              {
+               "name": "Diego Lopes",
+               "odds": 2.29,
+               "active": true,
+               "extId": "5"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "910",
+             "specifiers": "variant=sr:winning_method:ko_submission_decision",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Charles Oliveira By KO",
+               "odds": 3.85,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1346"
+              },
+              {
+               "name": "Charles Oliveira By Submission",
+               "odds": 3.55,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1347"
+              },
+              {
+               "name": "Charles Oliveira By Decision",
+               "odds": 4.3,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1348"
+              },
+              {
+               "name": "Draw",
+               "odds": 70,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1349"
+              },
+              {
+               "name": "Diego Lopes By KO",
+               "odds": 3.4,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1350"
+              },
+              {
+               "name": "Diego Lopes By Submission",
+               "odds": 8.8,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1351"
+              },
+              {
+               "name": "Diego Lopes By Decision",
+               "odds": 6.6,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1352"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "912",
+             "specifiers": "variant=sr:winner_and_rounds:5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Charles Oliveira & 1",
+               "odds": 5.6,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1362"
+              },
+              {
+               "name": "Charles Oliveira & 2",
+               "odds": 7,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1363"
+              },
+              {
+               "name": "Charles Oliveira & 3",
+               "odds": 9.6,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1364"
+              },
+              {
+               "name": "Charles Oliveira & 4",
+               "odds": 13,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1365"
+              },
+              {
+               "name": "Charles Oliveira & 5",
+               "odds": 17,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1366"
+              },
+              {
+               "name": "Charles Oliveira & decision",
+               "odds": 4.3,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1367"
+              },
+              {
+               "name": "Draw",
+               "odds": 70,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1368"
+              },
+              {
+               "name": "Diego Lopes & 1",
+               "odds": 6.8,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1369"
+              },
+              {
+               "name": "Diego Lopes & 2",
+               "odds": 8.2,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1370"
+              },
+              {
+               "name": "Diego Lopes & 3",
+               "odds": 15,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1371"
+              },
+              {
+               "name": "Diego Lopes & 4",
+               "odds": 19,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1372"
+              },
+              {
+               "name": "Diego Lopes & 5",
+               "odds": 25,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1373"
+              },
+              {
+               "name": "Diego Lopes & decision",
+               "odds": 6.6,
+               "active": true,
+               "extId": "sr:winner_and_rounds:5:1374"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "911",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Yes",
+               "odds": 3,
+               "active": true,
+               "extId": "74"
+              },
+              {
+               "name": "No",
+               "odds": 1.36,
+               "active": true,
+               "extId": "76"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "18",
+             "specifiers": "total=1.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 1.5",
+               "odds": 1.49,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 1.5",
+               "odds": 2.65,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=2.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 2.5",
+               "odds": 1.86,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 2.5",
+               "odds": 1.96,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=3.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 3.5",
+               "odds": 2.34,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 3.5",
+               "odds": 1.61,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=4.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 4.5",
+               "odds": 2.8,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 4.5",
+               "odds": 1.44,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "1892",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Yes",
+               "odds": 2.16,
+               "active": true,
+               "extId": "74"
+              },
+              {
+               "name": "No",
+               "odds": 1.57,
+               "active": true,
+               "extId": "76"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "1891",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Yes",
+               "odds": 2.9,
+               "active": true,
+               "extId": "74"
+              },
+              {
+               "name": "No",
+               "odds": 1.32,
+               "active": true,
+               "extId": "76"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "1898",
+             "specifiers": "variant=sr:alternate_winning_group_of_rounds:5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Round 1 or 2",
+               "odds": 2.04,
+               "active": true,
+               "extId": "sr:alternate_winning_group_of_rounds:5:2379"
+              },
+              {
+               "name": "Round 3 or 4",
+               "odds": 3.9,
+               "active": true,
+               "extId": "sr:alternate_winning_group_of_rounds:5:2380"
+              },
+              {
+               "name": "Round 5 or decision",
+               "odds": 2.44,
+               "active": true,
+               "extId": "sr:alternate_winning_group_of_rounds:5:2381"
+              },
+              {
+               "name": "Draw",
+               "odds": 80,
+               "active": true,
+               "extId": "sr:alternate_winning_group_of_rounds:5:2382"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "templates": [
+          {
+           "markets": [
+            {
+             "extId": "186",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Charles Oliveira",
+               "odds": 1.66,
+               "active": true,
+               "extId": "4"
+              },
+              {
+               "name": "Diego Lopes",
+               "odds": 2.29,
+               "active": true,
+               "extId": "5"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "slug": "1795647600000-moreira-junior-roque-conceicao-rojas-nilson",
+       "extId": "sr:match:77157954",
+       "status": "active",
+       "data": {
+        "startTime": "Sat, 12 Dec 2026 22:00:00 GMT",
+        "competitors": [
+         {
+          "name": "Roque Conceicao Moreira Junior",
+          "extId": "sr:competitor:1294505"
+         },
+         {
+          "name": "Nilson Rojas",
+          "extId": "sr:competitor:1383860"
+         }
+        ]
+       },
+       "incentives": [],
+       "groups": [
+        {
+         "templates": [
+          {
+           "markets": [
+            {
+             "extId": "186",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Roque Conceicao Moreira Junior",
+               "odds": 1.49,
+               "active": true,
+               "extId": "4"
+              },
+              {
+               "name": "Nilson Rojas",
+               "odds": 2.7,
+               "active": true,
+               "extId": "5"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "910",
+             "specifiers": "variant=sr:winning_method:ko_submission_decision",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Roque Conceicao Moreira Junior By KO",
+               "odds": 3.25,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1346"
+              },
+              {
+               "name": "Roque Conceicao Moreira Junior By Submission",
+               "odds": 3.9,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1347"
+              },
+              {
+               "name": "Roque Conceicao Moreira Junior By Decision",
+               "odds": 3.35,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1348"
+              },
+              {
+               "name": "Draw",
+               "odds": 70,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1349"
+              },
+              {
+               "name": "Nilson Rojas By KO",
+               "odds": 4.1,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1350"
+              },
+              {
+               "name": "Nilson Rojas By Submission",
+               "odds": 19,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1351"
+              },
+              {
+               "name": "Nilson Rojas By Decision",
+               "odds": 5.6,
+               "active": true,
+               "extId": "sr:winning_method:ko_submission_decision:1352"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "912",
+             "specifiers": "variant=sr:winner_and_rounds:3",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Roque Conceicao Moreira Junior & 1",
+               "odds": 3.9,
+               "active": true,
+               "extId": "sr:winner_and_rounds:3:1353"
+              },
+              {
+               "name": "Roque Conceicao Moreira Junior & 2",
+               "odds": 5.2,
+               "active": true,
+               "extId": "sr:winner_and_rounds:3:1354"
+              },
+              {
+               "name": "Roque Conceicao Moreira Junior & 3",
+               "odds": 7.6,
+               "active": true,
+               "extId": "sr:winner_and_rounds:3:1355"
+              },
+              {
+               "name": "Roque Conceicao Moreira Junior & decision",
+               "odds": 3.3,
+               "active": true,
+               "extId": "sr:winner_and_rounds:3:1356"
+              },
+              {
+               "name": "Draw",
+               "odds": 70,
+               "active": true,
+               "extId": "sr:winner_and_rounds:3:1357"
+              },
+              {
+               "name": "Nilson Rojas & 1",
+               "odds": 7.6,
+               "active": true,
+               "extId": "sr:winner_and_rounds:3:1358"
+              },
+              {
+               "name": "Nilson Rojas & 2",
+               "odds": 10,
+               "active": true,
+               "extId": "sr:winner_and_rounds:3:1359"
+              },
+              {
+               "name": "Nilson Rojas & 3",
+               "odds": 13,
+               "active": true,
+               "extId": "sr:winner_and_rounds:3:1360"
+              },
+              {
+               "name": "Nilson Rojas & decision",
+               "odds": 5.6,
+               "active": true,
+               "extId": "sr:winner_and_rounds:3:1361"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "911",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Yes",
+               "odds": 2.48,
+               "active": true,
+               "extId": "74"
+              },
+              {
+               "name": "No",
+               "odds": 1.5,
+               "active": true,
+               "extId": "76"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "18",
+             "specifiers": "total=1.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 1.5",
+               "odds": 1.61,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 1.5",
+               "odds": 2.34,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            },
+            {
+             "extId": "18",
+             "specifiers": "total=2.5",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Over 2.5",
+               "odds": 2.15,
+               "active": true,
+               "extId": "12"
+              },
+              {
+               "name": "Under 2.5",
+               "odds": 1.71,
+               "active": true,
+               "extId": "13"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "1892",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Yes",
+               "odds": 2.18,
+               "active": true,
+               "extId": "74"
+              },
+              {
+               "name": "No",
+               "odds": 1.56,
+               "active": true,
+               "extId": "76"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "1891",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Yes",
+               "odds": 3.55,
+               "active": true,
+               "extId": "74"
+              },
+              {
+               "name": "No",
+               "odds": 1.22,
+               "active": true,
+               "extId": "76"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "markets": [
+            {
+             "extId": "1898",
+             "specifiers": "variant=sr:alternate_winning_group_of_rounds:3",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Round 1 or 2",
+               "odds": 1.78,
+               "active": true,
+               "extId": "sr:alternate_winning_group_of_rounds:3:2376"
+              },
+              {
+               "name": "Round 3 or decision",
+               "odds": 1.74,
+               "active": true,
+               "extId": "sr:alternate_winning_group_of_rounds:3:2377"
+              },
+              {
+               "name": "Draw",
+               "odds": 80,
+               "active": true,
+               "extId": "sr:alternate_winning_group_of_rounds:3:2378"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "templates": [
+          {
+           "markets": [
+            {
+             "extId": "186",
+             "specifiers": "",
+             "status": "active",
+             "outcomes": [
+              {
+               "name": "Roque Conceicao Moreira Junior",
+               "odds": 1.49,
+               "active": true,
+               "extId": "4"
+              },
+              {
+               "name": "Nilson Rojas",
+               "odds": 2.7,
+               "active": true,
+               "extId": "5"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

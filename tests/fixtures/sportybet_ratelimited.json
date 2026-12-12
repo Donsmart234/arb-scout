@@ -1,0 +1,5 @@
+{
+ "bizCode": 19411,
+ "innerMsg": "Rate Limit Exceeded",
+ "message": "Rate limit exceeded. Please try again later. Constantly refreshing will result in a longer timeout."
+}

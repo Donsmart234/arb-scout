@@ -1,0 +1,129 @@
+"""Live 'loading screen' for manual scans: one Telegram message edited in place (throttled)."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+
+log = logging.getLogger("progress")
+BAR_LEN = 10
+ICONS = {"ok": "✅", "blocked": "⚠️", "nodata": "⚠️", "running": "⏳", "pending": "▫️"}
+WORD = {"blocked": "blocked", "nodata": "no data"}
+
+
+def bar(frac: float, n: int = BAR_LEN) -> str:
+    frac = max(0.0, min(1.0, frac))
+    full = int(round(frac * n))
+    return "▓" * full + "░" * (n - full) + f" {int(round(frac * 100))}%"
+
+
+def format_progress(title: str, sources: list[dict], elapsed: float) -> str:
+    """sources: [{name, state: pending|running|ok|blocked|nodata, count, unit, note}] in display order."""
+    done = sum(1 for s in sources if s["state"] in ("ok", "blocked", "nodata"))
+    total = max(1, len(sources))
+    running = [s["name"] for s in sources if s["state"] == "running"]
+    lines = [f"<b>{title}</b>", bar(done / total)]
+    lines.append("Checking: " + (", ".join(running) if running else ("finishing…" if done < total else "done")))
+    lines.append("")
+    for s in sources:
+        st = s["state"]
+        if st == "ok":
+            cnt = s.get("count")
+            lines.append(f"✅ {s['name']}: " + (f"{cnt} {s.get('unit', '')}".rstrip() if cnt is not None
+                                                else s.get("unit", "")))
+        elif st in ("blocked", "nodata"):
+            note = f" ({s['note']})" if s.get("note") else ""
+            lines.append(f"⚠️ {s['name']}: {WORD[st]}{note}")
+        elif st == "running":
+            lines.append(f"⏳ {s['name']}…")
+        else:
+            lines.append(f"▫️ {s['name']}")
+    lines.append("")
+    lines.append(f"⏱ {elapsed:.0f}s")
+    return "\n".join(lines)
+
+
+class Progress:
+    """Collects per-source state; calls `on_change` (sync) whenever something changes."""
+
+    def __init__(self, title: str, names: list[str], on_change=None):
+        self.title = title
+        self.t0 = time.monotonic()
+        self.sources = {n: {"name": n, "state": "pending", "count": 0, "unit": "", "note": ""} for n in names}
+        self.on_change = on_change
+
+    def add(self, name):
+        self.sources.setdefault(name, {"name": name, "state": "pending", "count": 0, "unit": "", "note": ""})
+
+    def start(self, name):
+        self.add(name)
+        self.sources[name]["state"] = "running"
+        self._changed()
+
+    def done(self, name, state: str, count: int = 0, unit: str = "", note: str = ""):
+        self.add(name)
+        if state == "ok" and count == 0:
+            state, note = "nodata", note or "0 read"
+        self.sources[name].update(state=state, count=count, unit=unit, note=note[:40])
+        self._changed()
+
+    def text(self) -> str:
+        return format_progress(self.title, list(self.sources.values()), time.monotonic() - self.t0)
+
+    def summary_counts(self):
+        ok = [s["name"] for s in self.sources.values() if s["state"] == "ok"]
+        bad = [s["name"] for s in self.sources.values() if s["state"] in ("blocked", "nodata")]
+        return ok, bad
+
+    def _changed(self):
+        if self.on_change:
+            self.on_change()
+
+
+class LiveMessage:
+    """Edits one message at most every `interval` seconds; the last state is always flushed."""
+
+    def __init__(self, bot, chat_id, message_id, render, interval: float = 1.5):
+        self.bot, self.chat_id, self.message_id = bot, chat_id, message_id
+        self.render, self.interval = render, interval
+        self.last = 0.0
+        self.last_text = ""
+        self._task: asyncio.Task | None = None
+        self._closed = False
+
+    def poke(self):
+        if self._closed or (self._task and not self._task.done()):
+            return
+        self._task = asyncio.get_running_loop().create_task(self._flush_later())
+
+    async def _flush_later(self):
+        wait = self.interval - (time.monotonic() - self.last)
+        if wait > 0:
+            await asyncio.sleep(wait)
+        if not self._closed:
+            await self._edit(self.render())
+
+    async def _edit(self, text, **kw):
+        if text == self.last_text and not kw:
+            return
+        try:
+            await self.bot.edit_message_text(text, chat_id=self.chat_id, message_id=self.message_id,
+                                             parse_mode="HTML", disable_web_page_preview=True, **kw)
+            self.last_text = text
+        except Exception as e:  # noqa: BLE001
+            if "not modified" not in str(e).lower():
+                log.warning("progress edit failed: %s", type(e).__name__)
+                m = str(e).lower()
+                if "retry after" in m or "flood" in m:
+                    self.last = time.monotonic() + 3
+                    return
+        self.last = time.monotonic()
+
+    async def finish(self, text, **kw):
+        self._closed = True
+        if self._task and not self._task.done():
+            self._task.cancel()
+        wait = self.interval - (time.monotonic() - self.last)
+        if wait > 0:
+            await asyncio.sleep(wait)
+        await self._edit(text, **kw)

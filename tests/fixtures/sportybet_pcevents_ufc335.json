@@ -1,0 +1,182 @@
+{
+ "bizCode": 10000,
+ "message": "0#0",
+ "data": [
+  {
+   "id": "sr:tournament:53808",
+   "name": "UFC 335: Oliveira vs. Lopes",
+   "events": [
+    {
+     "eventId": "sr:match:77426592",
+     "gameId": "11467",
+     "productStatus": "0#0",
+     "estimateStartTime": 1797130800000,
+     "status": 0,
+     "matchStatus": "Not start",
+     "homeTeamId": "sr:competitor:837536",
+     "homeTeamName": "Pereira, Alex",
+     "awayTeamName": "Pavlovich, Sergei",
+     "awayTeamId": "sr:competitor:515358",
+     "sport": {
+      "id": "sr:sport:117",
+      "name": "MMA",
+      "category": {
+       "id": "sr:category:1089",
+       "name": "UFC",
+       "tournament": {
+        "id": "sr:tournament:53808",
+        "name": "UFC 335: Oliveira vs. Lopes"
+       }
+      }
+     },
+     "totalMarketSize": 10,
+     "markets": [
+      {
+       "id": "186",
+       "product": 3,
+       "desc": "Winner",
+       "status": 0,
+       "group": "Main",
+       "groupId": "201013083203MGI20772307",
+       "marketGuide": "Predict which competitor will win the fight. If the fight results in a draw, all bets will be voided.",
+       "title": "",
+       "name": "Winner",
+       "favourite": 0,
+       "outcomes": [
+        {
+         "id": "4",
+         "odds": "2.48",
+         "probability": "0.3823529420",
+         "voidProbability": "0E-10",
+         "isActive": 1,
+         "desc": "Home"
+        },
+        {
+         "id": "5",
+         "odds": "1.57",
+         "probability": "0.6176470579",
+         "voidProbability": "0E-10",
+         "isActive": 1,
+         "desc": "Away"
+        }
+       ],
+       "sourceType": "BET_RADAR",
+       "lastOddsChangeTime": 1797044402000,
+       "banned": false
+      }
+     ],
+     "bookingStatus": "Buyable",
+     "topTeam": false,
+     "fixtureVenue": {
+      "name": "T-Mobile Arena"
+     },
+     "giftGrabActivityResultVO": {
+      "activityEnabled": false,
+      "enabled": false
+     },
+     "ai": false,
+     "bgEvent": false,
+     "matchTrackerNotAllowed": false,
+     "eventSource": {
+      "preMatchSource": {
+       "sourceType": "BET_RADAR",
+       "sourceId": "77426592"
+      },
+      "liveSource": {
+       "sourceType": "BET_RADAR",
+       "sourceId": "77426592"
+      }
+     },
+     "containsPcbb": false,
+     "banned": false
+    },
+    {
+     "eventId": "sr:match:75445096",
+     "gameId": "45671",
+     "productStatus": "0#0",
+     "estimateStartTime": 1797132000000,
+     "status": 0,
+     "matchStatus": "Not start",
+     "homeTeamId": "sr:competitor:542119",
+     "homeTeamName": "Oliveira, Charles",
+     "awayTeamName": "Lopes, Diego",
+     "awayTeamId": "sr:competitor:830786",
+     "sport": {
+      "id": "sr:sport:117",
+      "name": "MMA",
+      "category": {
+       "id": "sr:category:1089",
+       "name": "UFC",
+       "tournament": {
+        "id": "sr:tournament:53808",
+        "name": "UFC 335: Oliveira vs. Lopes"
+       }
+      }
+     },
+     "totalMarketSize": 10,
+     "markets": [
+      {
+       "id": "186",
+       "product": 3,
+       "desc": "Winner",
+       "status": 0,
+       "group": "Main",
+       "groupId": "201013083203MGI20772307",
+       "marketGuide": "Predict which competitor will win the fight. If the fight results in a draw, all bets will be voided.",
+       "title": "",
+       "name": "Winner",
+       "favourite": 0,
+       "outcomes": [
+        {
+         "id": "4",
+         "odds": "1.66",
+         "probability": "0.5833333329",
+         "voidProbability": "0E-10",
+         "isActive": 1,
+         "desc": "Home"
+        },
+        {
+         "id": "5",
+         "odds": "2.29",
+         "probability": "0.4166666670",
+         "voidProbability": "0E-10",
+         "isActive": 1,
+         "desc": "Away"
+        }
+       ],
+       "sourceType": "BET_RADAR",
+       "lastOddsChangeTime": 1797045600000,
+       "banned": false
+      }
+     ],
+     "bookingStatus": "Buyable",
+     "topTeam": false,
+     "fixtureVenue": {
+      "name": "T Mobile Arena"
+     },
+     "giftGrabActivityResultVO": {
+      "activityEnabled": false,
+      "enabled": false
+     },
+     "ai": false,
+     "bgEvent": false,
+     "matchTrackerNotAllowed": false,
+     "eventSource": {
+      "preMatchSource": {
+       "sourceType": "BET_RADAR",
+       "sourceId": "75445096"
+      },
+      "liveSource": {
+       "sourceType": "BET_RADAR",
+       "sourceId": "75445096"
+      }
+     },
+     "containsPcbb": false,
+     "banned": false
+    }
+   ],
+   "categoryName": "UFC",
+   "categoryId": "sr:category:1089"
+  }
+ ]
+}

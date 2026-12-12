@@ -1,0 +1,13 @@
+[
+ {
+  "id": null,
+  "price": "57.89",
+  "qty": "5.245",
+  "quoteQty": "303.63305",
+  "time": 1797057350233,
+  "isBuyerMaker": true,
+  "isBestMatch": true,
+  "tradeType": "ASK",
+  "isRpi": false
+ }
+]

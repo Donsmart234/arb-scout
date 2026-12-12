@@ -1,0 +1,531 @@
+{
+ "bizCode": 10000,
+ "message": "0#0",
+ "data": {
+  "totalNum": 30,
+  "tournaments": [
+   {
+    "id": "sr:tournament:54020",
+    "name": "PFL Africa Kigali",
+    "events": [
+     {
+      "eventId": "sr:match:77703164",
+      "gameId": "47499",
+      "productStatus": "0#0",
+      "estimateStartTime": 1797091200000,
+      "status": 0,
+      "matchStatus": "Not start",
+      "homeTeamId": "sr:competitor:1417190",
+      "homeTeamName": "Lamkhanat, Bilal",
+      "awayTeamName": "Omeda, Isaac",
+      "awayTeamId": "sr:competitor:1292885",
+      "sport": {
+       "id": "sr:sport:117",
+       "name": "MMA",
+       "category": {
+        "id": "sr:category:1095",
+        "name": "PFL",
+        "tournament": {
+         "id": "sr:tournament:54020",
+         "name": "PFL Africa Kigali"
+        }
+       }
+      },
+      "totalMarketSize": 1,
+      "markets": [
+       {
+        "id": "186",
+        "product": 3,
+        "desc": "Winner",
+        "status": 0,
+        "group": "Main",
+        "groupId": "201013083203MGI20772307",
+        "marketGuide": "Predict which competitor will win the fight. If the fight results in a draw, all bets will be voided.",
+        "title": "",
+        "name": "Winner",
+        "favourite": 0,
+        "outcomes": [
+         {
+          "id": "4",
+          "odds": "1.27",
+          "probability": "0.7455621309",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Home"
+         },
+         {
+          "id": "5",
+          "odds": "3.31",
+          "probability": "0.2544378690",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Away"
+         }
+        ],
+        "sourceType": "BET_RADAR",
+        "lastOddsChangeTime": 1797056667000,
+        "banned": false
+       }
+      ],
+      "bookingStatus": "Buyable",
+      "topTeam": false,
+      "fixtureVenue": {
+       "name": "Kigali Arena"
+      },
+      "giftGrabActivityResultVO": {
+       "activityEnabled": false,
+       "enabled": false
+      },
+      "ai": false,
+      "bgEvent": false,
+      "matchTrackerNotAllowed": false,
+      "eventSource": {
+       "preMatchSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77703164"
+       },
+       "liveSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77703164"
+       }
+      },
+      "containsPcbb": false,
+      "banned": false
+     },
+     {
+      "eventId": "sr:match:77703166",
+      "gameId": "47210",
+      "productStatus": "0#0",
+      "estimateStartTime": 1797092400000,
+      "status": 0,
+      "matchStatus": "Not start",
+      "homeTeamId": "sr:competitor:1307402",
+      "homeTeamName": "Thompson ,Cornel",
+      "awayTeamName": "Mor, Dieye",
+      "awayTeamId": "sr:competitor:1417000",
+      "sport": {
+       "id": "sr:sport:117",
+       "name": "MMA",
+       "category": {
+        "id": "sr:category:1095",
+        "name": "PFL",
+        "tournament": {
+         "id": "sr:tournament:54020",
+         "name": "PFL Africa Kigali"
+        }
+       }
+      },
+      "totalMarketSize": 1,
+      "markets": [
+       {
+        "id": "186",
+        "product": 3,
+        "desc": "Winner",
+        "status": 0,
+        "group": "Main",
+        "groupId": "201013083203MGI20772307",
+        "marketGuide": "Predict which competitor will win the fight. If the fight results in a draw, all bets will be voided.",
+        "title": "",
+        "name": "Winner",
+        "favourite": 0,
+        "outcomes": [
+         {
+          "id": "4",
+          "odds": "2.33",
+          "probability": "0.3829268290",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Home"
+         },
+         {
+          "id": "5",
+          "odds": "1.51",
+          "probability": "0.6170731709",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Away"
+         }
+        ],
+        "sourceType": "BET_RADAR",
+        "lastOddsChangeTime": 1796982565000,
+        "banned": false
+       }
+      ],
+      "bookingStatus": "Buyable",
+      "topTeam": false,
+      "fixtureVenue": {
+       "name": "Kigali Arena"
+      },
+      "giftGrabActivityResultVO": {
+       "activityEnabled": false,
+       "enabled": false
+      },
+      "ai": false,
+      "bgEvent": false,
+      "matchTrackerNotAllowed": false,
+      "eventSource": {
+       "preMatchSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77703166"
+       },
+       "liveSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77703166"
+       }
+      },
+      "containsPcbb": false,
+      "banned": false
+     },
+     {
+      "eventId": "sr:match:77703168",
+      "gameId": "47449",
+      "productStatus": "0#0",
+      "estimateStartTime": 1797093600000,
+      "status": 0,
+      "matchStatus": "Not start",
+      "homeTeamId": "sr:competitor:1314084",
+      "homeTeamName": "Yahuza, Yahaya",
+      "awayTeamName": "Abdelbaset, Eslam",
+      "awayTeamId": "sr:competitor:1416994",
+      "sport": {
+       "id": "sr:sport:117",
+       "name": "MMA",
+       "category": {
+        "id": "sr:category:1095",
+        "name": "PFL",
+        "tournament": {
+         "id": "sr:tournament:54020",
+         "name": "PFL Africa Kigali"
+        }
+       }
+      },
+      "totalMarketSize": 1,
+      "markets": [
+       {
+        "id": "186",
+        "product": 3,
+        "desc": "Winner",
+        "status": 0,
+        "group": "Main",
+        "groupId": "201013083203MGI20772307",
+        "marketGuide": "Predict which competitor will win the fight. If the fight results in a draw, all bets will be voided.",
+        "title": "",
+        "name": "Winner",
+        "favourite": 0,
+        "outcomes": [
+         {
+          "id": "4",
+          "odds": "1.70",
+          "probability": "0.5426356582",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Home"
+         },
+         {
+          "id": "5",
+          "odds": "1.99",
+          "probability": "0.4573643417",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Away"
+         }
+        ],
+        "sourceType": "BET_RADAR",
+        "lastOddsChangeTime": 1797027266000,
+        "banned": false
+       }
+      ],
+      "bookingStatus": "Buyable",
+      "topTeam": false,
+      "fixtureVenue": {
+       "name": "Kigali Arena"
+      },
+      "giftGrabActivityResultVO": {
+       "activityEnabled": false,
+       "enabled": false
+      },
+      "ai": false,
+      "bgEvent": false,
+      "matchTrackerNotAllowed": false,
+      "eventSource": {
+       "preMatchSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77703168"
+       },
+       "liveSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77703168"
+       }
+      },
+      "containsPcbb": false,
+      "banned": false
+     }
+    ],
+    "categoryName": "PFL",
+    "categoryId": "sr:category:1095",
+    "showViewAll": true
+   },
+   {
+    "id": "sr:tournament:53808",
+    "name": "UFC 335: Oliveira vs. Lopes",
+    "events": [
+     {
+      "eventId": "sr:match:77157954",
+      "gameId": "10130",
+      "productStatus": "0#0",
+      "estimateStartTime": 1797112800000,
+      "status": 0,
+      "matchStatus": "Not start",
+      "homeTeamId": "sr:competitor:1294505",
+      "homeTeamName": "Moreira Junior, Roque Conceicao",
+      "awayTeamName": "Rojas, Nilson",
+      "awayTeamId": "sr:competitor:1383860",
+      "sport": {
+       "id": "sr:sport:117",
+       "name": "MMA",
+       "category": {
+        "id": "sr:category:1089",
+        "name": "UFC",
+        "tournament": {
+         "id": "sr:tournament:53808",
+         "name": "UFC 335: Oliveira vs. Lopes"
+        }
+       }
+      },
+      "totalMarketSize": 6,
+      "markets": [
+       {
+        "id": "186",
+        "product": 3,
+        "desc": "Winner",
+        "status": 0,
+        "group": "Main",
+        "groupId": "201013083203MGI20772307",
+        "marketGuide": "Predict which competitor will win the fight. If the fight results in a draw, all bets will be voided.",
+        "title": "",
+        "name": "Winner",
+        "favourite": 0,
+        "outcomes": [
+         {
+          "id": "4",
+          "odds": "1.47",
+          "probability": "0.6517647051",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Home"
+         },
+         {
+          "id": "5",
+          "odds": "2.64",
+          "probability": "0.3482352948",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Away"
+         }
+        ],
+        "sourceType": "BET_RADAR",
+        "lastOddsChangeTime": 1797026401000,
+        "banned": false
+       }
+      ],
+      "bookingStatus": "Buyable",
+      "topTeam": false,
+      "fixtureVenue": {
+       "name": "T Mobile Arena"
+      },
+      "giftGrabActivityResultVO": {
+       "activityEnabled": false,
+       "enabled": false
+      },
+      "ai": false,
+      "bgEvent": false,
+      "matchTrackerNotAllowed": false,
+      "eventSource": {
+       "preMatchSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77157954"
+       },
+       "liveSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77157954"
+       }
+      },
+      "containsPcbb": false,
+      "banned": false
+     },
+     {
+      "eventId": "sr:match:77617460",
+      "gameId": "40629",
+      "productStatus": "0#0",
+      "estimateStartTime": 1797114000000,
+      "status": 0,
+      "matchStatus": "Not start",
+      "homeTeamId": "sr:competitor:542071",
+      "homeTeamName": "Hill, Angela",
+      "awayTeamName": "Dyer, Shanelle",
+      "awayTeamId": "sr:competitor:1048883",
+      "sport": {
+       "id": "sr:sport:117",
+       "name": "MMA",
+       "category": {
+        "id": "sr:category:1089",
+        "name": "UFC",
+        "tournament": {
+         "id": "sr:tournament:53808",
+         "name": "UFC 335: Oliveira vs. Lopes"
+        }
+       }
+      },
+      "totalMarketSize": 6,
+      "markets": [
+       {
+        "id": "186",
+        "product": 3,
+        "desc": "Winner",
+        "status": 0,
+        "group": "Main",
+        "groupId": "201013083203MGI20772307",
+        "marketGuide": "Predict which competitor will win the fight. If the fight results in a draw, all bets will be voided.",
+        "title": "",
+        "name": "Winner",
+        "favourite": 0,
+        "outcomes": [
+         {
+          "id": "4",
+          "odds": "3.25",
+          "probability": "0.2770833350",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Home"
+         },
+         {
+          "id": "5",
+          "odds": "1.33",
+          "probability": "0.7229166649",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Away"
+         }
+        ],
+        "sourceType": "BET_RADAR",
+        "lastOddsChangeTime": 1797027600000,
+        "banned": false
+       }
+      ],
+      "bookingStatus": "Buyable",
+      "topTeam": false,
+      "fixtureVenue": {
+       "name": "T Mobile Arena"
+      },
+      "giftGrabActivityResultVO": {
+       "activityEnabled": false,
+       "enabled": false
+      },
+      "ai": false,
+      "bgEvent": false,
+      "matchTrackerNotAllowed": false,
+      "eventSource": {
+       "preMatchSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77617460"
+       },
+       "liveSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77617460"
+       }
+      },
+      "containsPcbb": false,
+      "banned": false
+     },
+     {
+      "eventId": "sr:match:77618600",
+      "gameId": "38581",
+      "productStatus": "0#0",
+      "estimateStartTime": 1797115200000,
+      "status": 0,
+      "matchStatus": "Not start",
+      "homeTeamId": "sr:competitor:1169279",
+      "homeTeamName": "Wellmaker, Malcolm",
+      "awayTeamName": "Yannis, John",
+      "awayTeamId": "sr:competitor:1276776",
+      "sport": {
+       "id": "sr:sport:117",
+       "name": "MMA",
+       "category": {
+        "id": "sr:category:1089",
+        "name": "UFC",
+        "tournament": {
+         "id": "sr:tournament:53808",
+         "name": "UFC 335: Oliveira vs. Lopes"
+        }
+       }
+      },
+      "totalMarketSize": 6,
+      "markets": [
+       {
+        "id": "186",
+        "product": 3,
+        "desc": "Winner",
+        "status": 0,
+        "group": "Main",
+        "groupId": "201013083203MGI20772307",
+        "marketGuide": "Predict which competitor will win the fight. If the fight results in a draw, all bets will be voided.",
+        "title": "",
+        "name": "Winner",
+        "favourite": 0,
+        "outcomes": [
+         {
+          "id": "4",
+          "odds": "1.59",
+          "probability": "0.5985037399",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Home"
+         },
+         {
+          "id": "5",
+          "odds": "2.32",
+          "probability": "0.4014962600",
+          "voidProbability": "0E-10",
+          "isActive": 1,
+          "desc": "Away"
+         }
+        ],
+        "sourceType": "BET_RADAR",
+        "lastOddsChangeTime": 1797028800000,
+        "banned": false
+       }
+      ],
+      "bookingStatus": "Buyable",
+      "topTeam": false,
+      "fixtureVenue": {
+       "name": "T Mobile Arena"
+      },
+      "giftGrabActivityResultVO": {
+       "activityEnabled": false,
+       "enabled": false
+      },
+      "ai": false,
+      "bgEvent": false,
+      "matchTrackerNotAllowed": false,
+      "eventSource": {
+       "preMatchSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77618600"
+       },
+       "liveSource": {
+        "sourceType": "BET_RADAR",
+        "sourceId": "77618600"
+       }
+      },
+      "containsPcbb": false,
+      "banned": false
+     }
+    ],
+    "categoryName": "UFC",
+    "categoryId": "sr:category:1089",
+    "showViewAll": true
+   }
+  ]
+ }
+}
