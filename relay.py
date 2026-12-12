@@ -14,7 +14,7 @@ import time
 from net import Blocked, Http
 
 log = logging.getLogger("relay")
-SOURCES = ("Stake", "SportyBet", "Binance", "Bybit P2P", "Bet9ja")   # Bet9ja only from a Nigerian phone relay
+SOURCES = ("Stake", "SportyBet", "Binance", "Bybit P2P", "Bet9ja", "1xBet")   # Bet9ja only from a Nigerian phone relay
 MAX_AGE_S = 6.5 * 3600         # GitHub cron runs every 30 min; phone relay every 10 min while on
 STALE_S = 30 * 60              # older than this: on-demand /scan may ask GitHub for a fresh run
 VOLATILE_KEYS = ("amount", "transAmount")   # bankroll-dependent filters the server applies itself

@@ -104,6 +104,8 @@ class Scanner:
             return recs
         except Blocked as e:
             b.ok, b.count, b.status = False, 0, f"blocked ({e})"
+            if b.name in ("Bet9ja", "1xBet"):
+                b.status = "Nigeria only: turn on phone relay"
         except BudgetExceeded:
             b.ok, b.status = False, "skipped: request budget used up"
         except Exception as e:  # noqa: BLE001
