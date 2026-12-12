@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Arb Scout</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0b0f14;--card:#141a22;--card2:#1b2330;--line:#243042;--txt:#e8eef6;--mut:#8a97a8;
+--acc:#2ea6ff;--good:#22c55e;--warn:#f5a524;--bad:#ef4444;--r:16px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Segoe UI,Roboto,sans-serif}
+.wrap{padding:14px 14px 90px;max-width:640px;margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.3px}
+.brand small{display:block;font-weight:500;font-size:12px;color:var(--mut);letter-spacing:0}
+.chip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:8px 12px;font-weight:700;font-size:14px;color:var(--txt)}
+.chip span{color:var(--mut);font-weight:500;margin-right:4px}
+.bar{display:flex;gap:8px;margin-bottom:14px}
+.btn{flex:1;border:0;border-radius:12px;padding:12px;font-weight:700;font-size:15px;background:var(--card2);color:var(--txt);border:1px solid var(--line)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:active{transform:scale(.98)}
+.btn[disabled]{opacity:.55}
+.empty{text-align:center;color:var(--mut);padding:40px 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px;position:relative}
+.card:active{background:var(--card2)}
+.row{display:flex;align-items:center;gap:10px}
+.num{flex:none;width:30px;height:30px;border-radius:9px;background:var(--card2);display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--acc)}
+.ttl{font-weight:700;font-size:15.5px;line-height:1.25}
+.sub{color:var(--mut);font-size:12.5px;margin-top:2px}
+.picks{margin:10px 0 8px;display:grid;gap:6px}
+.pick{display:flex;justify-content:space-between;align-items:center;background:var(--card2);border-radius:10px;padding:8px 10px;font-size:14px}
+.pick b{font-weight:700}
+.book{color:var(--mut);font-size:12px;display:block}
+.odds{font-weight:800;font-variant-numeric:tabular-nums}
+.boost{color:var(--warn)}
+.strike{color:var(--mut);text-decoration:line-through;font-weight:500;margin-right:5px;font-size:12px}
+.profit{display:flex;justify-content:space-between;align-items:baseline;margin-top:4px}
+.profit .p{color:var(--good);font-weight:800;font-size:17px}
+.pill{font-size:12px;font-weight:700;color:var(--good);background:rgba(34,197,94,.12);border-radius:999px;padding:3px 8px}
+.view{display:none}.view.on{display:block}
+h2{font-size:19px;margin:4px 0 2px;letter-spacing:-.2px}
+.sec{color:var(--mut);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin:18px 0 8px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px}
+.step .h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.step .amt{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.step .ngn{color:var(--mut);font-size:13px;margin-left:6px;font-weight:500}
+.kv{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.kv:last-child{border:0}.kv span{color:var(--mut)}
+.go{display:block;width:100%;margin-top:10px;text-align:center;text-decoration:none}
+.note{font-size:12.5px;color:var(--warn);margin-top:8px}
+.sum{background:linear-gradient(135deg,rgba(34,197,94,.14),rgba(46,166,255,.10));border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.sum .big{font-size:26px;font-weight:800;color:var(--good)}
+.tips{font-size:13.5px;color:var(--mut);line-height:1.5}
+.tips li{margin-bottom:4px}
+.html{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;white-space:pre-wrap;font-size:14px}
+.html a{color:var(--acc)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;z-index:9}
+.sheet.on{display:flex}
+.pane{background:var(--card);width:100%;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+input{width:100%;background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:13px;font-size:17px;font-weight:700;outline:none}
+input:focus{border-color:var(--acc)}
+.foot{color:var(--mut);font-size:11.5px;text-align:center;margin-top:16px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes s{to{transform:rotate(360deg)}}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);padding:10px 14px;border-radius:12px;font-size:14px;display:none;z-index:10}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="list" class="view on">
+    <div class="top">
+      <div class="brand">Arb Scout<small id="when">Loading…</small></div>
+      <button class="chip" id="bankChip"><span>Bank</span><b id="bankVal">—</b></button>
+    </div>
+    <div class="bar">
+      <button class="btn pri" id="scanBtn">🔍 Scan now</button>
+      <button class="btn" id="reloadBtn">↻ Refresh</button>
+    </div>
+    <div id="cards"><div class="empty">Loading deals…</div></div>
+    <div class="foot">Soonest first · Nigeria time · profits are estimates, not guaranteed.<br>Odds move: check every price on the betting site before you bet.</div>
+  </div>
+  <div id="detail" class="view"></div>
+</div>
+
+<div class="sheet" id="sheet">
+  <div class="pane">
+    <div style="font-weight:800;font-size:17px">💰 Your bank</div>
+    <div class="sub">Every deal is worked out for this amount.</div>
+    <div class="grid" id="presets"></div>
+    <input id="bankIn" inputmode="numeric" placeholder="Type an amount, e.g. 15000">
+    <div class="bar" style="margin-top:12px">
+      <button class="btn" id="cancelBank">Cancel</button>
+      <button class="btn pri" id="saveBank">Save</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+const INIT = tg ? tg.initData : "";
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#0b0f14"); tg.setBackgroundColor("#0b0f14"); } catch (e) {} }
+let S = null, open = null;
+const $ = id => document.getElementById(id);
+const ngn = x => "₦" + Math.round(x).toLocaleString("en-NG");
+const signed = x => (x >= 0 ? "+" : "−") + ngn(Math.abs(x));
+const money = (cur, x) => cur === "USD" ? "$" + Number(x).toFixed(2) : ngn(x);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const KEY = ["1️⃣","2️⃣","3️⃣","4️⃣","5️⃣","6️⃣","7️⃣","8️⃣","9️⃣","🔟"];
+const haptic = t => { try { tg.HapticFeedback.impactOccurred(t || "light"); } catch (e) {} };
+function when(iso) {
+  if (!iso) return "";
+  return new Date(iso).toLocaleString("en-GB", {timeZone: "Africa/Lagos", weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"});
+}
+function ago(iso) {
+  if (!iso) return "No scan yet";
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return "Last scan " + (m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago");
+}
+function toast(t) { const e = $("toast"); e.textContent = t; e.style.display = "block"; setTimeout(() => e.style.display = "none", 2200); }
+
+async function api(path, body) {
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: {"X-Init-Data": INIT, "Content-Type": "application/json"},
+                              body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({ok: false}));
+  if (!r.ok || !j.ok) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+
+function render() {
+  $("bankVal").textContent = ngn(S.bank);
+  $("when").textContent = ago(S.last_scan) + (S.fx_live ? "" : " · $ rate estimated");
+  const c = $("cards");
+  if (!S.deals.length) { c.innerHTML = '<div class="empty">No open deals from the last scan.<br>Tap <b>Scan now</b> to check.</div>'; return; }
+  c.innerHTML = S.deals.map((d, i) => {
+    const head = `<div class="row"><div class="num">${i + 1}</div><div style="flex:1;min-width:0">
+      <div class="ttl">${d.icon} ${esc(d.title)}</div>
+      <div class="sub">${d.start ? "🕒 " + when(d.start) : ({cex: "CEX price gap", p2p: "Naira P2P spread", nft: "NFT floor gap"}[d.kind] || d.kind)}</div></div></div>`;
+    if (!d.legs) return `<div class="card" data-n="${d.num}">${head}<div class="profit"><span class="sub">Net</span><span class="pill">${d.margin.toFixed(2)}%</span></div></div>`;
+    const picks = d.legs.map(l => `<div class="pick"><div><span class="book">${esc(l.book)}${l.boosted ? " · 🚀 boost" : ""}</span><b>${esc(l.pick)}</b></div>
+      <div class="odds ${l.boosted ? "boost" : ""}">${l.boosted && l.orig_odds ? `<span class="strike">${l.orig_odds.toFixed(2)}</span>` : ""}${l.odds.toFixed(2)}</div></div>`).join("");
+    return `<div class="card" data-n="${d.num}">${head}<div class="picks">${picks}</div>
+      <div class="profit"><span class="sub">Profit on ${ngn(d.total_ngn)}</span><span><span class="p">${signed(d.worst)}</span> <span class="pill">+${d.worst_pct.toFixed(1)}%</span></span></div></div>`;
+  }).join("");
+  c.querySelectorAll(".card").forEach(el => el.onclick = () => { haptic(); show(+el.dataset.n); });
+}
+
+function show(n) {
+  const d = S.deals.find(x => x.num === n); if (!d) return;
+  open = n;
+  let h = `<div class="sub">${d.start ? "🕒 " + when(d.start) + " (Nigeria time)" : ""}</div><h2>${d.icon} ${esc(d.title)}</h2>`;
+  if (d.tournament) h += `<div class="sub">${esc(d.tournament)}</div>`;
+  if (!d.legs) {
+    h += `<div class="sec">Details</div><div class="html">${d.html}</div>`;
+  } else {
+    h += `<div class="sec">Place both bets</div>`;
+    d.legs.forEach((l, i) => {
+      h += `<div class="step"><div class="h"><div><span class="book">${KEY[i]} On ${esc(l.book)}${l.boosted ? " 🚀" : ""}</span>
+          <span class="amt">${money(l.currency, l.stake)}</span>${l.currency === "USD" ? `<span class="ngn">≈ ${ngn(l.stake_ngn)}</span>` : ""}</div></div>
+        <div class="kv"><span>Bet on</span><b>${esc(l.pick)}</b></div>
+        <div class="kv"><span>Odds</span><b class="${l.boosted ? "boost" : ""}">${l.odds.toFixed(2)}${l.boosted && l.orig_odds ? ` <span class="strike" style="margin:0 0 0 4px">${l.orig_odds.toFixed(2)}</span>` : ""}</b></div>
+        <div class="kv"><span>If ${esc(l.pick)} wins</span><b>${ngn(l.payout_ngn)} back</b></div>
+        ${l.max ? `<div class="kv"><span>Boost max stake</span><b>${money(l.currency, l.max)}</b></div>` : ""}
+        ${l.note ? `<div class="note">⚠️ ${esc(l.note)}</div>` : ""}
+        ${l.url ? `<button class="btn pri go" data-url="${esc(l.url)}">Open on ${esc(l.book)} ↗</button>` : ""}</div>`;
+    });
+    h += `<div class="sum"><div class="sub">Worst-case profit</div><div class="big">${signed(d.worst)}</div>
+      <div class="kv"><span>You put in</span><b>${ngn(d.total_ngn)}</b></div>
+      <div class="kv"><span>You get back at least</span><b>${ngn(d.total_ngn + d.worst)}</b></div>
+      <div class="kv"><span>Best case</span><b>${signed(d.best)}</b></div>
+      <div class="kv"><span>$ rate used</span><b>$1 = ${ngn(S.fx)}${S.fx_live ? "" : " (est.)"}</b></div></div>`;
+    if (d.scaled) h += `<div class="note">Stakes were scaled down to fit the boost's max stake.</div>`;
+    h += `<div class="sec">Before you bet</div><ul class="tips">
+      <li>Place the 🚀 boosted bet first; boosts can sell out.</li>
+      <li>Check every odd on the site matches. If one dropped, stop and tap Back → Refresh.</li>
+      <li>Never back both boosted sides on Stake.</li>
+      <li>Not risk-free: odds move, limits and void rules apply.</li></ul>`;
+  }
+  $("detail").innerHTML = h;
+  $("detail").querySelectorAll("[data-url]").forEach(b => b.onclick = () => { haptic("medium"); tg ? tg.openLink(b.dataset.url) : window.open(b.dataset.url); });
+  $("list").classList.remove("on"); $("detail").classList.add("on"); scrollTo(0, 0);
+  if (tg) tg.BackButton.show();
+}
+function back() { open = null; $("detail").classList.remove("on"); $("list").classList.add("on"); if (tg) tg.BackButton.hide(); }
+if (tg) tg.BackButton.onClick(() => { haptic(); back(); });
+
+async function load(msg) {
+  try { S = await api("/api/data"); render(); if (open) show(open); if (msg) toast(msg); }
+  catch (e) { $("cards").innerHTML = `<div class="empty">${e.message === "private" ? "🔒 This app is private. Open it from your Arb Scout bot." : "Couldn't load: " + esc(e.message)}</div>`; }
+}
+$("reloadBtn").onclick = () => { haptic(); load("Updated"); };
+$("scanBtn").onclick = async () => {
+  haptic("medium"); const b = $("scanBtn"); b.disabled = true; b.innerHTML = '<span class="spin"></span>Scanning…';
+  try { S = await api("/api/scan", {}); render(); toast(`Scan done · ${S.deals.length} deal${S.deals.length === 1 ? "" : "s"}`); }
+  catch (e) { toast("Scan failed: " + e.message); }
+  b.disabled = false; b.textContent = "🔍 Scan now";
+};
+const PRE = [5000, 10000, 20000, 50000, 100000, 200000];
+$("presets").innerHTML = PRE.map(v => `<button class="btn" data-v="${v}">₦${v / 1000}k</button>`).join("");
+$("presets").querySelectorAll("button").forEach(b => b.onclick = () => { $("bankIn").value = b.dataset.v; haptic(); });
+$("bankChip").onclick = () => { $("bankIn").value = ""; $("sheet").classList.add("on"); haptic(); };
+$("cancelBank").onclick = () => $("sheet").classList.remove("on");
+$("sheet").onclick = e => { if (e.target.id === "sheet") $("sheet").classList.remove("on"); };
+$("saveBank").onclick = async () => {
+  let raw = $("bankIn").value.toLowerCase().replace(/[₦,\s]/g, ""); let k = raw.endsWith("k"); let v = parseFloat(raw) * (k ? 1000 : 1);
+  if (!(v >= 100)) { toast("Type an amount like 15000"); return; }
+  try { S = await api("/api/bank", {bank: v}); $("sheet").classList.remove("on"); render(); if (open) show(open); toast("Bank set to " + ngn(v)); haptic("medium"); }
+  catch (e) { toast("Couldn't save: " + e.message); }
+};
+load();
+</script>
+</body>
+</html>
