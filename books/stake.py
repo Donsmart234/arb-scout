@@ -50,7 +50,7 @@ def _dt(s: str) -> datetime:
 def parse(sport: str, payload: dict, factor: float | None = None, max_usd: float | None = None,
           now: datetime | None = None) -> list[OddsRec]:
     factor = factor or config.STAKE_BOOST_FACTORS.get(sport, config.STAKE_BOOST_FACTOR)
-    max_usd = max_usd or config.STAKE_BOOST_MAX_USD
+    max_usd = max_usd or config.STAKE_BOOST_MAX_BY_SPORT.get(sport, config.STAKE_BOOST_MAX_USD)
     now = now or datetime.now(timezone.utc)
     if payload.get("errors") and not ((payload.get("data") or {}).get("slugSport") or {}).get("tournamentList"):
         raise RuntimeError(str(payload["errors"])[:200])   # partial errors (one fixture rate-limited) are skipped
