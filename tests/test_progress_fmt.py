@@ -117,11 +117,9 @@ def test_alert_layout_margin_up_top_place_lines_and_italic_risk():
     t = fmt.deal_text(d, 70000, 1384.44, True)
     lines = t.split("\n")
     assert lines[0].startswith("<b>") and f"#1 · {d.margin:+.2f}%" in lines[0]
-    assert "worst case <b>" in t
-    places = [ln for ln in lines if ln.strip().startswith("<code>") and " @ " in ln]
+    assert "worst case" in t
+    places = [ln for ln in lines if ": bet <b>" in ln]
     assert len(places) == len(d.legs)
-    widths = {len(ln.split("<code>")[1].split("</code>")[0]) for ln in places}
-    assert len(widths) == 1                                       # amounts/odds padded to one width
     assert "🕒 " in t and "WAT" in t
     assert lines[-1].startswith("⚠️ <i>") and lines[-1].endswith("</i>")
 

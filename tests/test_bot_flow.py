@@ -63,7 +63,7 @@ def test_manual_scan_shows_loading_then_summary_then_alerts():
         return b, s
     b, s = asyncio.run(run())
     assert "Scanning" in b.sent[0] and "%" in b.sent[0]          # loading message first
-    assert b.edits and "Scan done" in b.edits[-1] and "boost arbs" in b.edits[-1]
+    assert b.edits and "Scan done" in b.edits[-1] and "boost deals" in b.edits[-1]
     alerts = b.sent[1:]
     assert alerts and all("Not financial advice" in a for a in alerts) and s["alerts_sent"] == len(alerts)
 
