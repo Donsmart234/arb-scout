@@ -15,6 +15,7 @@ from telegram.request import HTTPXRequest
 
 import bot
 import config
+import diag
 from scanner import Scanner
 from state import State
 
@@ -48,6 +49,21 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
         summary = await bot.run_and_alert(app.bot, state, scanner)
         return web.json_response({"ok": True, **summary})
 
+    def authed(r) -> bool:
+        tok = r.headers.get("X-Scan-Token", "") or r.query.get("token", "")
+        return bool(config.SCAN_TOKEN) and hmac.compare_digest(tok, config.SCAN_TOKEN)
+
+    async def diag_h(r):
+        if not authed(r):
+            return web.Response(status=403, text="forbidden")
+        out = {"books": {b.name: b.status for b in scanner.books},
+               "other": {k: v.get("status") for k, v in scanner.other_status.items()},
+               "last_scan": scanner.last_scan}
+        if r.query.get("probe", "1") != "0":
+            out["probes"] = await diag.run(r.query.get("only", ""))
+        return web.json_response(out)
+
+    w.router.add_get("/diag", diag_h)
     w.router.add_get("/health", health)
     w.router.add_get("/", health)
     w.router.add_post("/scan", scan)
