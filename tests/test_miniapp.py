@@ -39,8 +39,9 @@ def test_api_owner_only(monkeypatch):
         st.owner = 42
         await sc.scan(st)
 
-        async def do_scan():
-            return await sc.scan(st)
+        async def do_scan(progress=None):
+            async with sc.lock:
+                return await sc.scan(st, progress=progress)
 
         w = web.Application()
         miniapp.routes(w, st, sc, do_scan)
@@ -53,5 +54,16 @@ def test_api_owner_only(monkeypatch):
             r = await c.post("/api/bank", json={"bank": 25000}, headers={"X-Init-Data": sign(42)})
             assert (await r.json())["bank"] == 25000 and st["bank"] == 25000
             assert (await c.get("/app")).status == 200
+            hdr = {"X-Init-Data": sign(42)}
+            assert (await c.post("/api/scan", json={})).status == 403
+            j = await (await c.post("/api/scan", json={}, headers=hdr)).json()
+            assert j["ok"] and "arbscout scan" in j["lines"][0]["x"]
+            for _ in range(100):
+                j = await (await c.get("/api/scan/log?since=0", headers=hdr)).json()
+                if j["finished"]:
+                    break
+                await asyncio.sleep(0.02)
+            text = " ".join(x["x"] for x in j["lines"])
+            assert j["finished"] and "GET  SportyBet" in text and "200  Stake" in text and "done in" in text
 
     asyncio.run(run())
