@@ -262,9 +262,19 @@ function until(iso) {
   const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
   return "in " + (d ? d + "d " + h + "h" : h ? h + "h " + mm + "m" : mm + "m");
 }
+function toDate(v) {
+  if (!v) return null;
+  let d = new Date(v); if (!isNaN(d)) return d;
+  const m = String(v).match(/(\d{4}-\d{2}-\d{2})\D+(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+  if (!m) return null;
+  let h = +m[2]; if (m[4]) { const pm = /pm/i.test(m[4]); if (h === 12) h = pm ? 12 : 0; else if (pm) h += 12; }
+  d = new Date(`${m[1]}T${String(h).padStart(2, "0")}:${m[3]}:00+01:00`);
+  return isNaN(d) ? null : d;
+}
 function ago(iso) {
-  if (!iso) return "No scan yet";
-  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  const d = toDate(iso);
+  if (!d) return "No scan yet";
+  const m = Math.max(0, Math.round((Date.now() - d) / 60000));
   return "Scanned " + (m < 1 ? "just now" : m < 60 ? m + "m ago" : Math.floor(m / 60) + "h " + (m % 60) + "m ago");
 }
 function toast(t) { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = "none", 2400); }
@@ -278,7 +288,7 @@ async function api(path, body) {
 function render() {
   $("bankVal").textContent = ngn(S.bank);
   $("when").textContent = ago(S.last_scan);
-  $("dot").className = "dot" + (S.last_scan && Date.now() - new Date(S.last_scan) < 3 * 3600e3 ? "" : " idle");
+  $("dot").className = "dot" + (toDate(S.last_scan) && Date.now() - toDate(S.last_scan) < 3 * 3600e3 ? "" : " idle");
   $("kDeals").textContent = S.deals.length;
   const best = S.deals.reduce((a, d) => Math.max(a, d.legs ? d.worst_pct : d.margin), -Infinity);
   $("kBest").textContent = S.deals.length ? best.toFixed(1) + "%" : "—";
