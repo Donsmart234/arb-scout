@@ -64,8 +64,10 @@ def test_cache_keeps_fresher_and_expires():
     assert not c.put("Stake", 900, [{"k": "b", "r": 2}])      # older copy ignored
     assert c.data["Stake"]["at"] == 1000
     assert not c.put("Nope", 2000, [{"k": "a", "r": 1}])
-    assert c.http("Stake", now=1000 + 3600) is not None
-    assert c.http("Stake", now=1000 + 7 * 3600) is None
+    assert c.http("Stake", now=1000 + 15 * 60) is not None
+    assert c.http("Stake", now=1000 + 25 * 60) is None          # odds older than 20 min are never used
+    assert c.put("Binance", 1000, [{"k": "a", "r": 1}])
+    assert c.http("Binance", now=1000 + 50 * 60) is not None and c.http("Binance", now=1000 + 2 * 3600) is None
     assert c.stale(["Stake"], now=1000 + 31 * 60) and not c.stale(["Stake"], now=1000 + 10 * 60)
     assert not c.stale((), now=0)
     assert age_text(12 * 60 + 5) == "12 min old"
