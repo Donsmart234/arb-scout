@@ -58,6 +58,17 @@ def test_api_owner_only(monkeypatch):
             assert (await c.post("/api/scan", json={})).status == 403
             assert (await c.get("/api/relay-setup")).status == 403
             assert (await c.post("/api/clear", json={})).status == 403
+            assert (await c.post("/api/bets", json={"num": 1})).status == 403
+            assert (await c.post("/api/bets/settle", json={"id": "x", "result": 0})).status == 403
+            n = j["deals"][0]["num"]
+            jb = await (await c.post("/api/bets", json={"num": n}, headers=hdr)).json()
+            assert len(jb["bets"]) == 1 and jb["bets"][0]["status"] == "open"
+            assert (await c.post("/api/bets", json={"num": n}, headers=hdr)).status == 409
+            bid = jb["bets"][0]["id"]
+            jb = await (await c.post("/api/bets/settle", json={"id": bid, "result": 0}, headers=hdr)).json()
+            assert jb["bets"][0]["status"] == "settled" and jb["bets"][0]["profit"] is not None
+            jb = await (await c.post("/api/bets/settle", json={"id": bid, "result": "delete"}, headers=hdr)).json()
+            assert jb["bets"] == []
             rs = await (await c.get("/api/relay-setup", headers=hdr)).json()
             assert "relay.sh" in rs["cmd"] and "ARB_TOKEN=" in rs["cmd"]
             sh = await (await c.get("/relay.sh")).text()
@@ -73,3 +84,18 @@ def test_api_owner_only(monkeypatch):
             assert j["finished"] and "GET  SportyBet" in text and "200  Stake" in text and "done in" in text
 
     asyncio.run(run())
+
+
+def test_bet_snapshot_and_settle():
+    from miniapp import bet_from_deal, settle_bet
+    dj = {"title": "A vs B", "sport": "mma", "tournament": "UFC", "start": "2026-12-13T03:00:00+00:00",
+          "total_ngn": 10000, "worst": 2000, "best": 2100,
+          "legs": [{"book": "Stake", "pick": "B", "odds": 2.35, "currency": "USD", "stake": 3.71, "stake_ngn": 5135,
+                    "payout_ngn": 12067, "boosted": True},
+                   {"book": "SportyBet", "pick": "A", "odds": 2.48, "currency": "NGN", "stake": 4870,
+                    "stake_ngn": 4870, "payout_ngn": 12078, "boosted": False}]}
+    b = bet_from_deal(dj, now=1_800_000_000)
+    assert b["status"] == "open" and len(b["legs"]) == 2 and b["total_ngn"] == 10000
+    assert settle_bet(b, 1)["profit"] == 2078 and b["status"] == "settled" and b["won"] == 1
+    assert settle_bet(b, "void")["profit"] == 0
+    assert settle_bet(b, "open")["profit"] is None
