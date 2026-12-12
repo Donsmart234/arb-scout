@@ -157,7 +157,9 @@ def split_text(deal, amt: float, fx: float, fx_live: bool) -> str:
     return "\n".join([f"<b>🧮 Split #{deal.num} · {naira(amt)}</b>",
                       f"<b>{esc(deal.title)}</b>",
                       f"🕒 {wat(deal.start_utc)}"]
-                     + split_lines(deal, sp, fx_live) + ["", RISK_SPORT])
+                     + split_lines(deal, sp, fx_live)
+                     + ["", "👇 <b>Tap each button to open that bet</b>, in order (1️⃣ then 2️⃣). "
+                        "Find the name, type the amount, check the odds, then place it.", RISK_SPORT])
 
 
 def deals_index(deals, bank: float) -> str:

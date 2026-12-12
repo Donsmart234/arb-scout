@@ -104,6 +104,24 @@ def kb(deal, bank) -> InlineKeyboardMarkup | None:
                                   InlineKeyboardButton("🔄 Check odds again", callback_data=f"ref:{deal.num}")]])
 
 
+def bet_links_kb(deal, amt, scanner) -> InlineKeyboardMarkup | None:
+    """One button per bet, in the order to place them, opening that match on the betting site."""
+    if deal.kind not in ("sport", "boost"):
+        return None
+    rate, _ = scanner.fx
+    sp = fmt.sport_split(deal, amt, rate)
+    pairs = sorted(zip(deal.legs, sp.legs), key=lambda p: not p[0].rec.boosted)
+    rows = []
+    for i, (lg, s) in enumerate(pairs):
+        r = lg.rec
+        if not r.url:
+            continue
+        money = fmt.usd(s.stake) if r.currency == "USD" else fmt.naira(s.stake)
+        rows.append([InlineKeyboardButton(f"{fmt.NUMS[i] if i < len(fmt.NUMS) else '▸'} {r.book}: {money} on {r.label()}"[:60],
+                                          url=r.url)])
+    return InlineKeyboardMarkup(rows) if rows else None
+
+
 async def send_deal(bot, state, scanner, deal, chat_id=None):
     rate, live = scanner.fx
     await bot.send_message(chat_id or state.owner, fmt.deal_text(deal, float(state["bank"]), rate, live),
@@ -257,7 +275,7 @@ async def stake_cmd(update, ctx):
     if not deal:
         await update.effective_message.reply_text("ℹ️ No such deal. /deals lists them.")
         return
-    await update.effective_message.reply_text(split_text(deal, amt, scanner), **HTML)
+    await update.effective_message.reply_text(split_text(deal, amt, scanner), reply_markup=bet_links_kb(deal, amt, scanner), **HTML)
 
 
 def split_text(deal, amt, scanner) -> str:
@@ -368,7 +386,9 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     if kind == "split":
         await q.answer()
-        await q.message.reply_text(split_text(deal, float(state["bank"]), scanner), **HTML)
+        amt = float(state["bank"])
+        await q.message.reply_text(split_text(deal, amt, scanner), reply_markup=bet_links_kb(deal, amt, scanner),
+                                   **HTML)
     elif kind == "ref":
         await q.answer("Re-checking odds…")
         books = sorted({lg.rec.book for lg in deal.legs})
