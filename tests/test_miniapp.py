@@ -56,6 +56,11 @@ def test_api_owner_only(monkeypatch):
             assert (await c.get("/app")).status == 200
             hdr = {"X-Init-Data": sign(42)}
             assert (await c.post("/api/scan", json={})).status == 403
+            assert (await c.get("/api/relay-setup")).status == 403
+            rs = await (await c.get("/api/relay-setup", headers=hdr)).json()
+            assert "relay.sh" in rs["cmd"] and "ARB_TOKEN=" in rs["cmd"]
+            sh = await (await c.get("/relay.sh")).text()
+            assert "remote_fetch.py --only Stake,SportyBet,Bet9ja" in sh and "ARB_TOKEN" in sh
             j = await (await c.post("/api/scan", json={}, headers=hdr)).json()
             assert j["ok"] and "arbscout scan" in j["lines"][0]["x"]
             for _ in range(100):
