@@ -2,7 +2,8 @@ name: scheduled-scan
 
 on:
   schedule:
-- cron: "*/30 * * * *"  workflow_dispatch: {}
+    - cron: "*/10 * * * *"   # SportyBet, Binance, Bybit P2P relay + scan every 10 min (odds older than 20 min are dropped)
+  workflow_dispatch: {}
 
 concurrency:
   group: arb-scout-scan
