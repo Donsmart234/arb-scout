@@ -7,8 +7,8 @@ read-only alerts to its owner. It never places bets, trades, signs anything or h
 
 | Command | What it does |
 |---|---|
-| `/start` | First person to `/start` in a private chat becomes the owner (or set `OWNER_CHAT_ID`). |
-| `/scan` | Scan now. One "loading" message updates live (progress bar, source being checked, ✅/⚠️ per source, elapsed time), then becomes the summary; new or improved deals follow as separate messages. |
+| `/start` | Welcome card (bank, margin, last scan) with buttons: 🔍 Scan now, 📊 Deals, 💰 Set bank, 📚 Sources. The first person to `/start` in a private chat becomes the owner (or set `OWNER_CHAT_ID`). |
+| `/scan` | Scan now. One "loading" message updates live (▰▱ progress bar, source being checked, ✅/⚠️/⛔ per source, elapsed time), then becomes the summary; new or improved deals follow as separate messages. |
 | `/deals` | Re-send the open opportunities from the last scan (best 10). |
 | `/stake 50000 [deal#]` | Split an amount across the legs of the best (or the chosen) sports deal, with payouts and worst-case profit after rounding. |
 | `/bank 70000` | Default naira bankroll used in alerts and the **Split** button. |
@@ -16,8 +16,10 @@ read-only alerts to its owner. It never places bets, trades, signs anything or h
 | `/cbank 50` | Crypto bankroll in USD for CEX-gap sizing (default $50). |
 | `/crypto on\|off` | CEX spot gaps (Binance, Bybit, OKX, KuCoin, Gate, MEXC) + naira P2P spread (Bybit, Binance). |
 | `/nft on\|off` | NFT floor vs bid (Magic Eden only; OpenSea/Blur need API keys and are shown as unavailable). |
-| `/books` | Which sources worked on the last scan, counts, and why the others failed. |
+| `/books` | Status board: ✅ working / ⚠️ no data or unavailable / ⛔ blocked, with counts and why. |
 | `/help` | Command list. |
+
+Alerts use HTML: headline with margin, worst-case profit right under it, then one `Place on <book>: amount @ odds` line per leg (monospace, aligned), totals, and a short italic risk line. Times are WAT.
 
 Each deal has two buttons: **Split ₦X** (stake split for your bankroll) and **Refresh odds** (re-fetches only that
 event's books with a live progress message, recomputes, or says the arb is gone).
@@ -61,6 +63,13 @@ books may limit accounts that arb; not financial advice.
 
 No captcha/Cloudflare bypass, headless browsers or proxies: a source that challenges is reported as blocked.
 One scan stays well under 200 sports requests (≈30 typical), concurrency 4, 15 s timeouts.
+
+## Bot profile
+
+`assets/avatar.png` (640×640) is the bot's profile photo, set once with Bot API `setMyProfilePhoto`
+(`InputProfilePhotoStatic`, `attach://`). Description, short description and the command menu were set with
+`setMyDescription` / `setMyShortDescription` / `setMyCommands` (default language only; the `ia` description is
+reserved for owner storage). The bot also re-registers its command list on start-up.
 
 ## Persistence (zero cost)
 

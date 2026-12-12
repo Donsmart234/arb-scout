@@ -98,3 +98,37 @@ def test_scan_endpoint_requires_token(monkeypatch):
             await client.close()
     h, bad, ok, body = asyncio.run(run())
     assert (h, bad, ok) == (200, 403, 200) and body["ok"]
+
+
+class B:
+    def __init__(self, name, ok, status):
+        self.name, self.ok, self.status = name, ok, status
+
+
+def test_welcome_card_and_buttons():
+    st, sc = State(), FakeScanner()
+    t = bot.welcome_text(st, sc)
+    assert t.startswith("<b>🔭 Arb Scout</b>") and "you place the bets" in t and "Last scan: never" in t
+    rows = bot.welcome_kb().inline_keyboard
+    labels = [b.text for r in rows for b in r]
+    assert labels == ["🔍 Scan now", "📊 Deals", "💰 Set bank", "📚 Sources"]
+    assert [b.callback_data for r in rows for b in r] == ["go:scan", "go:deals", "go:bank", "go:books"]
+    sc.last_scan = {"at": "2026-12-12T06:30:00+00:00", "deals": 2}
+    assert "Sat 12 Dec, 07:30 WAT · 2 open" in bot.welcome_text(st, sc)
+
+
+def test_books_status_board_counts():
+    st, sc = State(), FakeScanner()
+    sc.books = [B("SportyBet", True, "ok: 40 events, 300 prices"), B("1xBet", False, "blocked (redirect)"),
+                B("Betway", False, "no data (0 prices)"), B("Bet9ja", None, "not tried")]
+    sc.other_status = {"OpenSea": {"ok": False, "status": "unavailable: API key required (401)"}}
+    t = bot.books_text(st, sc)
+    assert t.startswith("<b>📚 Sources</b>")
+    assert "✅ 1 · ⚠️ 2 · ⛔ 1 · ▫️ 11" in t
+    assert "✅ <b>SportyBet</b> · ok: 40 events" in t and "⛔ <b>1xBet</b>" in t and "⚠️ <b>OpenSea</b>" in t
+
+
+def test_help_lists_every_command():
+    for c, _ in bot.COMMANDS:
+        if c not in ("start", "help"):
+            assert f"/{c}" in bot.HELP

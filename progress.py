@@ -4,17 +4,23 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from html import escape as esc
 
 log = logging.getLogger("progress")
 BAR_LEN = 10
-ICONS = {"ok": "✅", "blocked": "⚠️", "nodata": "⚠️", "running": "⏳", "pending": "▫️"}
+ICONS = {"ok": "✅", "blocked": "⛔", "nodata": "⚠️", "running": "⏳", "pending": "▫️"}
 WORD = {"blocked": "blocked", "nodata": "no data"}
 
 
 def bar(frac: float, n: int = BAR_LEN) -> str:
     frac = max(0.0, min(1.0, frac))
     full = int(round(frac * n))
-    return "▓" * full + "░" * (n - full) + f" {int(round(frac * 100))}%"
+    return "▰" * full + "▱" * (n - full) + f" {int(round(frac * 100))}%"
+
+
+def _fmt_elapsed(sec: float) -> str:
+    sec = int(round(sec))
+    return f"{sec // 60}m {sec % 60:02d}s" if sec >= 60 else f"{sec}s"
 
 
 def format_progress(title: str, sources: list[dict], elapsed: float) -> str:
@@ -22,24 +28,24 @@ def format_progress(title: str, sources: list[dict], elapsed: float) -> str:
     done = sum(1 for s in sources if s["state"] in ("ok", "blocked", "nodata"))
     total = max(1, len(sources))
     running = [s["name"] for s in sources if s["state"] == "running"]
-    lines = [f"<b>{title}</b>", bar(done / total)]
-    lines.append("Checking: " + (", ".join(running) if running else ("finishing…" if done < total else "done")))
-    lines.append("")
+    now = ", ".join(running) if running else ("finishing…" if done < total else "done")
+    lines = [f"<b>{esc(title)}</b>",
+             f"<code>{bar(done / total)}</code>",
+             f"Now: <b>{esc(now)}</b> · ⏱ {_fmt_elapsed(elapsed)} · {done}/{len(sources)}",
+             ""]
     for s in sources:
-        st = s["state"]
+        st, name = s["state"], esc(s["name"])
         if st == "ok":
             cnt = s.get("count")
-            lines.append(f"✅ {s['name']}: " + (f"{cnt} {s.get('unit', '')}".rstrip() if cnt is not None
-                                                else s.get("unit", "")))
+            what = f"{cnt} {s.get('unit', '')}".rstrip() if cnt is not None else s.get("unit", "")
+            lines.append(f"✅ {name} · {esc(what)}")
         elif st in ("blocked", "nodata"):
-            note = f" ({s['note']})" if s.get("note") else ""
-            lines.append(f"⚠️ {s['name']}: {WORD[st]}{note}")
+            note = f" ({esc(s['note'])})" if s.get("note") else ""
+            lines.append(f"{'⛔' if st == 'blocked' else '⚠️'} {name} · {WORD[st]}{note}")
         elif st == "running":
-            lines.append(f"⏳ {s['name']}…")
+            lines.append(f"⏳ {name}…")
         else:
-            lines.append(f"▫️ {s['name']}")
-    lines.append("")
-    lines.append(f"⏱ {elapsed:.0f}s")
+            lines.append(f"▫️ <i>{name}</i>")
     return "\n".join(lines)
 
 

@@ -15,23 +15,68 @@ from state import mark_sent, should_alert
 log = logging.getLogger("bot")
 
 HELP = (
-    "<b>Arb Scout</b> — read-only alerts, it never places bets or trades.\n\n"
-    "/scan — scan now\n"
-    "/deals — latest open opportunities\n"
-    "/stake 50000 [deal#] — split an amount across a deal's legs\n"
-    "/bank 70000 — default naira bankroll for splits\n"
-    "/min 3 — minimum sports margin % to alert\n"
-    "/cbank 50 — crypto bankroll in USD\n"
-    "/crypto on|off — CEX gaps + naira P2P spread\n"
-    "/nft on|off — NFT floor vs bid (Magic Eden)\n"
-    "/books — which sources work + last scan status\n"
-    "/help — this list\n\n"
-    "Scans also run every 6 hours (00/06/12/18 UTC)."
+    "<b>🔭 Arb Scout · commands</b>\n"
+    "<i>Alerts only. It never places bets or trades.</i>\n\n"
+    "<b>Scan</b>\n"
+    "/scan · scan every source now\n"
+    "/deals · open opportunities from the last scan\n"
+    "/books · source status board\n\n"
+    "<b>Money</b>\n"
+    "/stake <code>50000 [#]</code> · split an amount across a deal\n"
+    "/bank <code>70000</code> · naira bankroll for splits\n"
+    "/min <code>2</code> · minimum sports margin %\n"
+    "/cbank <code>50</code> · crypto bankroll in USD\n\n"
+    "<b>Extras</b>\n"
+    "/crypto <code>on|off</code> · CEX gaps + naira P2P\n"
+    "/nft <code>on|off</code> · NFT floor vs bid (Magic Eden)\n\n"
+    "<i>Auto-scans every 6 h: 01:00, 07:00, 13:00, 19:00 WAT.</i>"
 )
-COMMANDS = [("scan", "Scan now"), ("deals", "Latest open opportunities"), ("stake", "Split an amount: /stake 50000 [deal#]"),
-            ("bank", "Set naira bankroll"), ("min", "Set minimum margin %"), ("cbank", "Set crypto bankroll (USD)"),
-            ("crypto", "Crypto gaps on/off"), ("nft", "NFT gaps on/off"), ("books", "Source status"),
-            ("help", "Help")]
+COMMANDS = [("start", "Welcome card and quick actions"),
+            ("scan", "Scan every source now, with live progress"),
+            ("deals", "Open opportunities from the last scan"),
+            ("stake", "Split an amount across a deal: /stake 50000 [#]"),
+            ("bank", "Set your naira bankroll: /bank 70000"),
+            ("min", "Minimum sports margin to alert: /min 2"),
+            ("books", "Source status board"),
+            ("crypto", "CEX gaps + naira P2P: on or off"),
+            ("nft", "NFT floor vs bid: on or off"),
+            ("cbank", "Crypto bankroll in USD: /cbank 50"),
+            ("help", "All commands")]
+HTML = dict(parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+
+
+def welcome_text(state, scanner, owner_note: str = "") -> str:
+    ls = scanner.last_scan or {}
+    on = [n for n, k in (("crypto", "crypto"), ("NFT", "nft")) if state[k]]
+    lines = ["<b>🔭 Arb Scout</b>",
+             "<i>Scans Nigerian sportsbooks, Stake boosts, crypto exchanges and P2P for arbitrage. "
+             "Alerts only: you place the bets.</i>", ""]
+    if owner_note:
+        lines += [owner_note, ""]
+    lines += [f"💰 Bank <code>{fmt.naira(float(state['bank']))}</code> · min margin <code>{float(state['min']):g}%</code>",
+              f"🧩 Extras: {', '.join(on) if on else 'off'} · crypto bank <code>{fmt.usd(float(state['cbank']))}</code>",
+              f"🕒 Last scan: {last_scan_when(ls)}" + (f" · {ls.get('deals', 0)} open" if ls else ""),
+              "", "<i>Tap below, or /help for every command.</i>"]
+    return "\n".join(lines)
+
+
+def welcome_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔍 Scan now", callback_data="go:scan"),
+         InlineKeyboardButton("📊 Deals", callback_data="go:deals")],
+        [InlineKeyboardButton("💰 Set bank", callback_data="go:bank"),
+         InlineKeyboardButton("📚 Sources", callback_data="go:books")]])
+
+
+def last_scan_when(ls: dict) -> str:
+    at = (ls or {}).get("at")
+    if not at:
+        return "never"
+    try:
+        from datetime import datetime
+        return fmt.wat(datetime.fromisoformat(at))
+    except (TypeError, ValueError):
+        return esc(str(at))
 
 
 def ctx_objs(ctx):
@@ -54,8 +99,8 @@ async def guard(update: Update, ctx) -> bool:
 def kb(deal, bank) -> InlineKeyboardMarkup | None:
     if deal.kind not in ("sport", "boost"):
         return None
-    return InlineKeyboardMarkup([[InlineKeyboardButton(f"Split {fmt.naira(bank)}", callback_data=f"split:{deal.num}"),
-                                  InlineKeyboardButton("Refresh odds", callback_data=f"ref:{deal.num}")]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton(f"🧮 Split {fmt.naira(bank)}", callback_data=f"split:{deal.num}"),
+                                  InlineKeyboardButton("🔄 Refresh odds", callback_data=f"ref:{deal.num}")]])
 
 
 async def send_deal(bot, state, scanner, deal, chat_id=None):
@@ -78,7 +123,7 @@ async def run_and_alert(bot, state, scanner, announce_chat=None) -> dict:
         summary = await scanner.scan(state, progress=prog)
     except Exception as e:  # noqa: BLE001
         if live:
-            await live.finish(f"Scan failed: {esc(type(e).__name__)}. /books for source status.")
+            await live.finish(f"⛔ <b>Scan failed</b> · {esc(type(e).__name__)}\n<i>/books shows source status.</i>")
         raise
     if live:
         await live.finish(summary_text(scanner, prog, summary))
@@ -97,8 +142,9 @@ async def run_and_alert(bot, state, scanner, announce_chat=None) -> dict:
     summary["alerts_sent"] = sent
     await state.save()
     if announce_chat is not None and not sent:
-        await bot.send_message(announce_chat, "No new or improved opportunities to alert. "
-                               + ("/deals shows the open ones." if scanner.deals else ""))
+        await bot.send_message(announce_chat, "😴 <b>Nothing new to alert.</b>"
+                               + ("\n<i>/deals shows the open ones.</i>" if scanner.deals else
+                                  "\n<i>No arbs right now. Next auto-scan within 6 h.</i>"), **HTML)
     return summary
 
 
@@ -108,32 +154,38 @@ def summary_text(scanner, prog, summary) -> str:
     for d in scanner.deals:
         kinds[d.kind] = kinds.get(d.kind, 0) + 1
     names = {"sport": "arbs", "boost": "boost arbs", "cex": "CEX gaps", "p2p": "P2P spreads", "nft": "NFT gaps"}
-    found = ", ".join(f"{n} {names[k]}" for k, n in kinds.items()) or "none"
-    lines = [f"<b>✅ Scan done in {summary['seconds']:.0f}s</b>",
-             f"{summary['events']} events compared · opportunities: {found}",
-             f"Sources OK ({len(ok)}): {esc(', '.join(ok)) or '-'}"]
+    icons = {"sport": "🎯", "boost": "🚀", "cex": "💱", "p2p": "🇳🇬", "nft": "🖼"}
+    found = " · ".join(f"{icons[k]} {n} {names[k]}" for k, n in kinds.items()) or "none"
+    best = max(scanner.deals, key=lambda d: d.margin, default=None)
+    lines = [f"<b>✅ Scan done</b> · {summary['seconds']:.0f}s",
+             f"{summary['events']} events compared",
+             f"Found: {found}"]
+    if best is not None:
+        lines.append(f"Best: <b>#{best.num} {best.margin:+.2f}%</b> · {esc(best.title)}")
+    lines += ["", f"Sources ✅ {len(ok)}" + (f" · ⚠️ {len(bad)}" if bad else "")]
     if bad:
-        lines.append(f"Blocked / no data ({len(bad)}): {esc(', '.join(bad))}")
+        lines.append(f"<i>Blocked / no data: {esc(', '.join(bad))}</i>")
     return "\n".join(lines)
 
 
 async def start(update: Update, ctx):
-    state, _ = ctx_objs(ctx)
+    state, scanner = ctx_objs(ctx)
     chat = update.effective_chat
     if state.owner is None and chat.type == "private":
         await state.claim(chat.id)
-        await update.effective_message.reply_text(
-            f"You're the owner now (chat id {chat.id}). For extra safety set OWNER_CHAT_ID={chat.id} on Render.\n\n"
-            + HELP, parse_mode=ParseMode.HTML)
+        note = (f"🔐 You're the owner now (chat id <code>{chat.id}</code>). "
+                f"For extra safety set <code>OWNER_CHAT_ID={chat.id}</code> on Render.")
+        await update.effective_message.reply_text(welcome_text(state, scanner, note), reply_markup=welcome_kb(),
+                                                  **HTML)
         return
     if not await guard(update, ctx):
         return
-    await update.effective_message.reply_text(HELP, parse_mode=ParseMode.HTML)
+    await update.effective_message.reply_text(welcome_text(state, scanner), reply_markup=welcome_kb(), **HTML)
 
 
 async def help_cmd(update, ctx):
     if await guard(update, ctx):
-        await update.effective_message.reply_text(HELP, parse_mode=ParseMode.HTML)
+        await update.effective_message.reply_text(HELP, **HTML)
 
 
 async def scan_cmd(update, ctx):
@@ -141,7 +193,7 @@ async def scan_cmd(update, ctx):
         return
     state, scanner = ctx_objs(ctx)
     if scanner.lock.locked():
-        await update.effective_message.reply_text("A scan is already running.")
+        await update.effective_message.reply_text("⏳ A scan is already running.")
         return
     await run_and_alert(ctx.bot, state, scanner, announce_chat=update.effective_chat.id)
 
@@ -150,13 +202,18 @@ async def deals_cmd(update, ctx):
     if not await guard(update, ctx):
         return
     state, scanner = ctx_objs(ctx)
+    await send_deals(ctx.bot, state, scanner, update.effective_chat.id)
+
+
+async def send_deals(bot, state, scanner, chat_id):
     if not scanner.deals:
-        await update.effective_message.reply_text("No open opportunities from the last scan. /scan to check now.")
+        await bot.send_message(chat_id, "📊 <b>No open opportunities</b> from the last scan.\n<i>/scan to check now.</i>",
+                               **HTML)
         return
     for d in scanner.deals[:10]:
-        await send_deal(ctx.bot, state, scanner, d, update.effective_chat.id)
+        await send_deal(bot, state, scanner, d, chat_id)
     if len(scanner.deals) > 10:
-        await update.effective_message.reply_text(f"…and {len(scanner.deals) - 10} more (showing the best 10).")
+        await bot.send_message(chat_id, f"<i>…and {len(scanner.deals) - 10} more (showing the best 10).</i>", **HTML)
 
 
 def _num(s):
@@ -173,7 +230,7 @@ async def stake_cmd(update, ctx):
     args = ctx.args or []
     amt = _num(args[0]) if args else None
     if not amt or amt <= 0:
-        await update.effective_message.reply_text("Usage: /stake 50000 [deal#]")
+        await update.effective_message.reply_text("🧮 Usage: /stake <code>50000 [#]</code>", **HTML)
         return
     sport = [d for d in scanner.deals if d.kind in ("sport", "boost")]
     deal = None
@@ -181,22 +238,19 @@ async def stake_cmd(update, ctx):
         n = _num(args[1])
         deal = next((d for d in scanner.deals if d.num == n), None)
         if deal and deal.kind not in ("sport", "boost"):
-            await update.effective_message.reply_text("Splits are for sports deals only.")
+            await update.effective_message.reply_text("ℹ️ Splits are for sports deals only.")
             return
     elif sport:
         deal = sport[0]
     if not deal:
-        await update.effective_message.reply_text("No such deal. /deals to list them.")
+        await update.effective_message.reply_text("ℹ️ No such deal. /deals lists them.")
         return
-    await update.effective_message.reply_text(split_text(deal, amt, scanner), parse_mode=ParseMode.HTML,
-                                              disable_web_page_preview=True)
+    await update.effective_message.reply_text(split_text(deal, amt, scanner), **HTML)
 
 
 def split_text(deal, amt, scanner) -> str:
     rate, live = scanner.fx
-    sp = fmt.sport_split(deal, amt, rate)
-    return "\n".join([f"<b>Split #{deal.num} for {fmt.naira(amt)}</b> — {esc(deal.title)}"]
-                     + fmt.split_lines(deal, sp, live) + ["", fmt.RISK_SPORT])
+    return fmt.split_text(deal, amt, rate, live)
 
 
 async def _set_num(update, ctx, key, label, lo, hi, fmt_fn):
@@ -205,11 +259,12 @@ async def _set_num(update, ctx, key, label, lo, hi, fmt_fn):
     state, _ = ctx_objs(ctx)
     v = _num(ctx.args[0]) if ctx.args else None
     if v is None or not (lo <= v <= hi):
-        await update.effective_message.reply_text(f"{label} is {fmt_fn(state[key])}. Change: /{key} <{lo:g}–{hi:g}>")
+        await update.effective_message.reply_text(
+            f"{label}: <code>{esc(fmt_fn(state[key]))}</code>\n<i>Change: /{key} {lo:g}–{hi:g}</i>", **HTML)
         return
     state[key] = v
     await state.save()
-    await update.effective_message.reply_text(f"{label} set to {fmt_fn(v)}.")
+    await update.effective_message.reply_text(f"✅ {label} set to <code>{esc(fmt_fn(v))}</code>", **HTML)
 
 
 async def bank_cmd(update, ctx):
@@ -232,7 +287,8 @@ async def _toggle(update, ctx, key, label):
     if a in ("on", "off"):
         state[key] = a == "on"
         await state.save()
-    await update.effective_message.reply_text(f"{label}: {'on' if state[key] else 'off'}. (/{key} on|off)")
+    await update.effective_message.reply_text(
+        f"{'🟢' if state[key] else '⚪️'} {label}: <b>{'on' if state[key] else 'off'}</b>\n<i>/{key} on|off</i>", **HTML)
 
 
 async def crypto_cmd(update, ctx):
@@ -247,26 +303,39 @@ async def books_cmd(update, ctx):
     if not await guard(update, ctx):
         return
     state, scanner = ctx_objs(ctx)
-    ls = scanner.last_scan
-    lines = ["<b>Sportsbooks</b>"]
-    for b in scanner.books:
-        icon = "✅" if b.ok else ("⛔" if b.ok is False else "▫️")
-        lines.append(f"{icon} {esc(b.name)}: {esc(b.status)}")
-    for title, keys, on in (("Crypto", ("Binance", "Bybit", "OKX", "KuCoin", "Gate", "MEXC", "Bybit P2P",
-                                        "Binance P2P", "P2P spread"), state["crypto"]),
-                            ("NFT", ("Magic Eden", "OpenSea", "Blur"), state["nft"])):
-        lines += ["", f"<b>{title}</b> ({'on' if on else 'off'})"]
+    await update.effective_message.reply_text(books_text(state, scanner), **HTML)
+
+
+def books_text(state, scanner) -> str:
+    """Status board: ✅ working · ⚠️ no data/unavailable · ⛔ blocked/failing · ▫️ not tried, with counts."""
+    rows, tally = [], {"✅": 0, "⚠️": 0, "⛔": 0, "▫️": 0}
+
+    def row(name, ok, status):
+        icon = fmt.status_icon(ok, status)
+        tally[icon] += 1
+        return f"{icon} <b>{esc(name)}</b> · {esc(status)}"
+
+    rows.append("<b>⚽ Sportsbooks</b>")
+    rows += [row(b.name, b.ok, b.status) for b in scanner.books]
+    for title, icon, keys, on in (("Crypto", "💱", ("Binance", "Bybit", "OKX", "KuCoin", "Gate", "MEXC", "Bybit P2P",
+                                                    "Binance P2P", "P2P spread"), state["crypto"]),
+                                  ("NFT", "🖼", ("Magic Eden", "OpenSea", "Blur"), state["nft"])):
+        rows += ["", f"<b>{icon} {title}</b> · <i>{'on' if on else 'off'}</i>"]
         for k in keys:
             st = scanner.other_status.get(k)
             if st:
-                lines.append(f"{'✅' if st['ok'] else '⛔'} {esc(k)}: {esc(st['status'])}")
+                rows.append(row(k, st["ok"], st["status"]))
             elif k != "P2P spread":
-                lines.append(f"▫️ {esc(k)}: not tried yet")
-    lines += ["", f"Last scan: {ls.get('at', 'never')}" + (f" · {ls['events']} events, {ls['deals']} deals, "
-                                                            f"{ls['sport_requests']} sports requests" if ls else ""),
-              f"Bank {fmt.naira(float(state['bank']))} · min {float(state['min']):g}% · crypto bank "
-              f"{fmt.usd(float(state['cbank']))}"]
-    await update.effective_message.reply_text("\n".join(lines), parse_mode=ParseMode.HTML)
+                rows.append(row(k, None, "not tried yet"))
+    ls = scanner.last_scan
+    counts = " · ".join(f"{i} {n}" for i, n in tally.items() if n)
+    head = ["<b>📚 Sources</b>", counts or "▫️ nothing tried yet", ""]
+    foot = ["", f"🕒 Last scan: {last_scan_when(ls)}",
+            (f"<i>{ls['events']} events · {ls['deals']} deals · {ls['sport_requests']} sports requests</i>"
+             if ls else "<i>/scan to run the first one.</i>"),
+            f"💰 Bank <code>{fmt.naira(float(state['bank']))}</code> · min <code>{float(state['min']):g}%</code> · "
+            f"crypto <code>{fmt.usd(float(state['cbank']))}</code>"]
+    return "\n".join(head + rows + foot)
 
 
 async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -275,14 +344,16 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     state, scanner = ctx_objs(ctx)
     kind, _, n = (q.data or "").partition(":")
+    if kind == "go":
+        await on_quick(q, ctx, state, scanner, n)
+        return
     deal = next((d for d in scanner.deals if str(d.num) == n), None)
     if not deal:
         await q.answer("That deal expired (the bot restarted or rescanned). /deals for current ones.", show_alert=True)
         return
     if kind == "split":
         await q.answer()
-        await q.message.reply_text(split_text(deal, float(state["bank"]), scanner), parse_mode=ParseMode.HTML,
-                                   disable_web_page_preview=True)
+        await q.message.reply_text(split_text(deal, float(state["bank"]), scanner), **HTML)
     elif kind == "ref":
         await q.answer("Re-checking odds…")
         books = sorted({lg.rec.book for lg in deal.legs})
@@ -292,12 +363,37 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         prog.on_change = live.poke
         new = await scanner.refresh(deal, progress=prog)
         if not new or new.margin <= 0:
-            await live.finish(f"#{deal.num} {esc(deal.title)}: the arb is gone"
-                              + (f" (now {new.margin:+.2f}%)." if new else " (prices no longer available)."))
+            await live.finish(f"💨 <b>#{deal.num} is gone</b> · {esc(deal.title)}\n"
+                              + (f"<i>Now {new.margin:+.2f}% (was {deal.margin:+.2f}%).</i>" if new
+                                 else "<i>Prices no longer available.</i>"))
             return
-        await live.finish(f"🔄 #{deal.num} refreshed: now {new.margin:+.2f}% (was {deal.margin:+.2f}%).")
+        await live.finish(f"🔄 <b>#{deal.num} refreshed</b> · now <b>{new.margin:+.2f}%</b> "
+                          f"<i>(was {deal.margin:+.2f}%)</i>")
         scanner.deals = [new if d.num == deal.num else d for d in scanner.deals]
         await send_deal(ctx.bot, state, scanner, new, q.message.chat_id)
+
+
+async def on_quick(q, ctx, state, scanner, what):
+    """Welcome-card buttons: same as the matching command."""
+    chat_id = q.message.chat_id
+    if what == "scan":
+        if scanner.lock.locked():
+            await q.answer("A scan is already running.")
+            return
+        await q.answer("Scanning…")
+        await run_and_alert(ctx.bot, state, scanner, announce_chat=chat_id)
+    elif what == "deals":
+        await q.answer()
+        await send_deals(ctx.bot, state, scanner, chat_id)
+    elif what == "bank":
+        await q.answer()
+        await ctx.bot.send_message(chat_id, f"💰 Bank: <code>{fmt.naira(float(state['bank']))}</code>\n"
+                                            "Send /bank with the new amount, e.g. /bank <code>70000</code>", **HTML)
+    elif what == "books":
+        await q.answer()
+        await ctx.bot.send_message(chat_id, books_text(state, scanner), **HTML)
+    else:
+        await q.answer()
 
 
 def register(app: Application):

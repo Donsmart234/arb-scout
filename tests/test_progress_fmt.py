@@ -12,9 +12,9 @@ NOW = datetime(2026, 12, 12, 6, 30, tzinfo=timezone.utc)
 
 
 def test_bar():
-    assert bar(0) == "░░░░░░░░░░ 0%"
-    assert bar(0.5) == "▓▓▓▓▓░░░░░ 50%"
-    assert bar(1) == "▓▓▓▓▓▓▓▓▓▓ 100%"
+    assert bar(0) == "▱▱▱▱▱▱▱▱▱▱ 0%"
+    assert bar(0.5) == "▰▰▰▰▰▱▱▱▱▱ 50%"
+    assert bar(1) == "▰▰▰▰▰▰▰▰▰▰ 100%"
     assert bar(1.7).endswith("100%")
 
 
@@ -25,13 +25,14 @@ def test_format_progress():
            {"name": "OKX", "state": "pending"},
            {"name": "FX rate", "state": "ok", "count": None, "unit": "$1 = ₦1,384"}]
     t = format_progress("🔎 Scanning…", src, 12.4)
-    assert "▓▓▓▓▓▓░░░░ 60%" in t
-    assert "Checking: Stake" in t
-    assert "✅ SportyBet: 657 events" in t
-    assert "⚠️ 1xBet: blocked (redirect 302)" in t
-    assert "⏳ Stake…" in t and "▫️ OKX" in t
-    assert "✅ FX rate: $1 = ₦1,384" in t
+    assert "<code>▰▰▰▰▰▰▱▱▱▱ 60%</code>" in t
+    assert "Now: <b>Stake</b>" in t and "3/5" in t
+    assert "✅ SportyBet · 657 events" in t
+    assert "⛔ 1xBet · blocked (redirect 302)" in t
+    assert "⏳ Stake…" in t and "▫️ <i>OKX</i>" in t
+    assert "✅ FX rate · $1 = ₦1,384" in t
     assert "⏱ 12s" in t
+    assert "⏱ 1m 15s" in format_progress("x", src, 75)
 
 
 def test_progress_zero_count_is_no_data():
@@ -41,7 +42,7 @@ def test_progress_zero_count_is_no_data():
     p.done("B", "ok", 5, "events")
     ok, bad = p.summary_counts()
     assert ok == ["B"] and bad == ["A"]
-    assert "⚠️ A: no data" in p.text()
+    assert "⚠️ A · no data" in p.text()
 
 
 class FakeBot:
@@ -101,3 +102,43 @@ def test_alert_mentions_cap_when_scaled():
     d = find_arbs(group_events(recs), now=NOW, min_margin=2)[0]
     t = fmt.deal_text(d, 500000, 1384.44, True)
     assert "max $30" in t and "capped" in t
+
+
+def _ufc_deal():
+    recs = (stake.parse("mma", load("stake_mma_ufc335.json"), factor=1.5, max_usd=30, now=NOW)
+            + sportybet.parse_events("mma", load("sportybet_pcevents_ufc335.json")))
+    d = find_arbs(group_events(recs), now=NOW, min_margin=2)[0]
+    d.num = 1
+    return d
+
+
+def test_alert_layout_margin_up_top_place_lines_and_italic_risk():
+    d = _ufc_deal()
+    t = fmt.deal_text(d, 70000, 1384.44, True)
+    lines = t.split("\n")
+    assert lines[0].startswith("<b>") and f"#1 · {d.margin:+.2f}%" in lines[0]
+    assert lines[1].startswith("Worst case <b>")                  # worst-case profit right under the headline
+    places = [ln for ln in lines if ln.startswith("▸ Place on ")]
+    assert len(places) == len(d.legs)
+    assert all("<code>" in ln and " @ " in ln for ln in places)
+    widths = {len(ln.split("<code>")[1].split("</code>")[0]) for ln in places}
+    assert len(widths) == 1                                       # amounts/odds padded to one width
+    assert "🕒 " in t and "WAT" in t
+    assert lines[-1].startswith("⚠️ <i>") and lines[-1].endswith("</i>")
+
+
+def test_split_text_and_money_formatting():
+    d = _ufc_deal()
+    t = fmt.split_text(d, 50000, 1384.44, False)
+    assert t.startswith("<b>🧮 Split #1 · ₦50,000</b>")
+    assert "estimate, live rate unavailable" in t and "Not financial advice" in t
+    assert fmt.naira(-1234.4) == "-₦1,234" and fmt.signed_naira(500) == "+₦500" and fmt.usd(3) == "$3.00"
+
+
+def test_status_icons():
+    assert fmt.status_icon(True, "ok: 5 events") == "✅"
+    assert fmt.status_icon(False, "blocked (403)") == "⛔"
+    assert fmt.status_icon(False, "failed: Timeout") == "⛔"
+    assert fmt.status_icon(False, "no data (0 prices)") == "⚠️"
+    assert fmt.status_icon(False, "unavailable: API key required (401)") == "⚠️"
+    assert fmt.status_icon(None, "not tried") == "▫️"
