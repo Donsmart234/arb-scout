@@ -43,6 +43,14 @@ fi
 mkdir -p "$PREFIX/bin"
 printf '#!/data/data/com.termux/files/usr/bin/bash\nexec bash %s/scripts/phone_relay.sh\n' "$DIR" > "$PREFIX/bin/arb-relay"
 chmod +x "$PREFIX/bin/arb-relay"
+# one-tap home-screen button (needs the Termux:Widget app)
+mkdir -p "$HOME/.shortcuts"
+printf '#!/data/data/com.termux/files/usr/bin/bash\nexec bash %s/scripts/phone_relay.sh\n' "$DIR" > "$HOME/.shortcuts/Arb Relay"
+chmod +x "$HOME/.shortcuts/Arb Relay"
+# start by itself after a reboot (needs the Termux:Boot app, opened once)
+mkdir -p "$HOME/.termux/boot"
+printf '#!/data/data/com.termux/files/usr/bin/bash\ntermux-wake-lock 2>/dev/null\nexec bash %s/scripts/phone_relay.sh\n' "$DIR" > "$HOME/.termux/boot/arb-relay"
+chmod +x "$HOME/.termux/boot/arb-relay"
 
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
 say "Relay running. Keep Termux open in the background. Ctrl+C to stop."
