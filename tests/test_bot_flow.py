@@ -160,3 +160,36 @@ def test_buttons_edit_in_place_with_back():
     b, sent_before = asyncio.run(run())
     assert len(b.sent) == sent_before          # nothing new sent: everything edited in place
     assert "Tap a number" in b.edits[-1]       # back returned to the list
+
+
+def test_set_bank_typed_amount_and_cancel():
+    class Q:
+        def __init__(self, data):
+            self.data = data
+            self.message = types.SimpleNamespace(chat_id=42, message_id=9)
+
+        async def answer(self, *a, **k):
+            pass
+
+    async def run():
+        b, st, sc = FakeBot(), State(), FakeScanner()
+        st.owner = 42
+        app = types.SimpleNamespace(bot_data={"state": st, "scanner": sc})
+        ctx = types.SimpleNamespace(bot=b, application=app)
+        chat = types.SimpleNamespace(id=42)
+
+        def upd(q=None, text=None):
+            msg = types.SimpleNamespace(text=text, message_id=99) if text else None
+            return types.SimpleNamespace(callback_query=q, effective_chat=chat, effective_message=msg)
+
+        await bot.on_button(upd(Q("go:bank")), ctx)
+        assert "type" in b.edits[-1] and "await_bank" in app.bot_data
+        await bot.on_text(upd(text="15k"), ctx)
+        assert st["bank"] == 15000 and "Bank set" in b.edits[-1]
+        await bot.on_button(upd(Q("go:bank")), ctx)
+        await bot.on_button(upd(Q("go:home")), ctx)
+        assert "await_bank" not in app.bot_data
+        await bot.on_text(upd(text="5000"), ctx)       # ignored after cancel
+        assert st["bank"] == 15000
+
+    asyncio.run(run())
