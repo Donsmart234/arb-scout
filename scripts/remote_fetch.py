@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import aiohttp  # noqa: E402
 
 from books.bet9ja import Bet9ja  # noqa: E402
+from books.onexbet import OneXBet  # noqa: E402
 from books.sportybet import SportyBet  # noqa: E402
 from books.stake import Stake  # noqa: E402
 from markets import cex, p2p  # noqa: E402
@@ -42,8 +43,8 @@ async def grab(name: str) -> tuple[list, str]:
     http = RecordingHttp(budget=200, trim=trim_binance if name == "Binance" else None)
     t0 = time.time()
     try:
-        if name in ("Stake", "SportyBet", "Bet9ja"):
-            book = {"Stake": Stake, "SportyBet": SportyBet, "Bet9ja": Bet9ja}[name]()
+        if name in ("Stake", "SportyBet", "Bet9ja", "1xBet"):
+            book = {"Stake": Stake, "SportyBet": SportyBet, "Bet9ja": Bet9ja, "1xBet": OneXBet}[name]()
             recs = await book.fetch(http)
             msg = f"{len(recs)} prices"
         elif name == "Binance":
