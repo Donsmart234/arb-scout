@@ -1,4 +1,5 @@
 import asyncio
+import types
 from datetime import datetime, timezone
 
 from aiohttp.test_utils import TestClient, TestServer
@@ -132,3 +133,30 @@ def test_help_lists_every_command():
     for c, _ in bot.COMMANDS:
         if c not in ("start", "help"):
             assert f"/{c}" in bot.HELP
+
+
+def test_buttons_edit_in_place_with_back():
+    class Q:
+        def __init__(self, data):
+            self.data = data
+            self.message = types.SimpleNamespace(chat_id=42, message_id=7)
+            self.answered = 0
+
+        async def answer(self, *a, **k):
+            self.answered += 1
+
+    async def run():
+        b, st, sc = FakeBot(), State(), FakeScanner()
+        st.owner = 42
+        await bot.run_and_alert(b, st, sc, announce_chat=42)
+        sent_before = len(b.sent)
+        ctx = types.SimpleNamespace(bot=b, application=types.SimpleNamespace(bot_data={"state": st, "scanner": sc}))
+        for data in (f"det:{sc.deals[0].num}", f"split:{sc.deals[0].num}", "back:0"):
+            upd = types.SimpleNamespace(callback_query=Q(data), effective_user=types.SimpleNamespace(id=42),
+                                        effective_chat=types.SimpleNamespace(id=42), effective_message=None)
+            await bot.on_button(upd, ctx)
+        return b, sent_before
+
+    b, sent_before = asyncio.run(run())
+    assert len(b.sent) == sent_before          # nothing new sent: everything edited in place
+    assert "Tap a number" in b.edits[-1]       # back returned to the list
