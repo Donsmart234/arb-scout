@@ -221,6 +221,7 @@ async def send_deals(bot, state, scanner, chat_id):
         await bot.send_message(chat_id, "📊 <b>No open opportunities</b> from the last scan.\n<i>/scan to check now.</i>",
                                **HTML)
         return
+    await bot.send_message(chat_id, fmt.deals_index(scanner.deals[:10], float(state["bank"])), **HTML)
     for d in scanner.deals[:10]:
         await send_deal(bot, state, scanner, d, chat_id)
     if len(scanner.deals) > 10:

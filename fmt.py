@@ -13,8 +13,8 @@ TZ = ZoneInfo(config.TZ)
 # One emoji per line type, used everywhere:
 #   🎯 arb · 🚀 boost arb · 💱 CEX gap · 🇳🇬 P2P spread · 🖼 NFT gap   (headline)
 #   🕒 start time · ▸ a leg to place · 💵 FX · ℹ️ note · ⚠️ risk (italic, last line)
-RISK_SPORT = ("⚠️ <i>Odds move. Place the boosted/rarer leg first and confirm the accepted stake. "
-              "Books may limit accounts that arb. Not financial advice.</i>")
+RISK_SPORT = ("⚠️ <i>Place the boosted/rarer leg first and confirm it's accepted. Odds move; "
+              "books may limit accounts that arb. Not financial advice.</i>")
 RISK_CEX = ("⚠️ <i>Prices move in seconds and transfers can stall. You need funds on both exchanges; "
             "same ticker can be a different token. Not financial advice.</i>")
 RISK_P2P = ("⚠️ <i>P2P risk: scams, chargebacks, frozen accounts. Release USDT only after the naira lands "
@@ -69,63 +69,105 @@ def _amt(cur: str, x: float) -> str:
     return usd(x) if cur == "USD" else naira(x)
 
 
+RULE = "━━━━━━━━━━━━━━━━"
+SPORT_ICON = {"mma": "🥊", "soccer": "⚽", "football": "⚽", "basketball": "🏀", "nba": "🏀", "tennis": "🎾",
+              "ice-hockey": "🏒", "hockey": "🏒", "baseball": "⚾", "american-football": "🏈", "boxing": "🥊",
+              "cricket": "🏏", "rugby": "🏉", "volleyball": "🏐", "table-tennis": "🏓"}
+NUMS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣"]
+
+
+def _short_note(n: str) -> str:
+    if n.startswith("boosted price estimated"):
+        return "Boosted price is an estimate. Confirm it on the Stake slip."
+    return n[:1].upper() + n[1:]
+
+
 def split_lines(deal, sp, fx_live: bool, links: bool = True) -> list[str]:
-    """Per-leg 'Place on X: amount @ odds' lines (monospace amounts, padded to one width), then totals."""
-    amts = [_amt(lg.rec.currency, s.stake) for lg, s in zip(deal.legs, sp.legs)]
-    odds = [f"{lg.rec.odds:.2f}" for lg in deal.legs]
+    """Numbered legs (boosted leg first, since it goes on first), each with book, pick and a
+    padded `amount @ odds`, then one money line and one facts line."""
+    pairs = sorted(zip(deal.legs, sp.legs), key=lambda p: not p[0].rec.boosted)
+    amts = [_amt(lg.rec.currency, s.stake) for lg, s in pairs]
+    odds = [f"{lg.rec.odds:.2f}" for lg, _ in pairs]
     w, wo = max(map(len, amts)), max(map(len, odds))
-    lines = []
-    for lg, s, a, o in zip(deal.legs, sp.legs, amts, odds):
+    lines = [RULE]
+    for i, ((lg, s), a, o) in enumerate(zip(pairs, amts, odds)):
         r = lg.rec
-        book = link(r.book, r.url) if links else f"<b>{esc(r.book)}</b>"
-        lines.append(f"▸ Place on {book}: <code>{esc(a.rjust(w))} @ {o.rjust(wo)}</code>" + (" 🚀" if r.boosted else ""))
-        sub = [esc(r.label())]
-        if r.currency == "USD":
-            sub.append(f"≈{naira(s.stake_ngn)}")
-        if r.boosted and r.orig_odds:
-            sub.append(f"boosted from {r.orig_odds:.2f}" + (f", max ${r.boost_max_stake:.0f}" if r.boost_max_stake else ""))
-        sub.append(f"pays {naira(s.payout_ngn)}")
-        lines.append("   " + " · ".join(sub))
-    lines.append("")
-    lines.append(f"Total {code(naira(sp.total_ngn))} · worst case {code(signed_naira(sp.worst_profit_ngn))} "
-                 f"({sp.worst_pct:+.2f}%) · best {code(signed_naira(sp.best_profit_ngn))}")
-    if sp.scaled:
-        lines.append("ℹ️ Stake boost max $%.0f: that leg is capped and the others scaled down to match." %
-                     max(lg.rec.boost_max_stake or 0 for lg in deal.legs))
+        book = link(r.book, r.url) if links else esc(r.book)
+        lines.append(f"{NUMS[i] if i < len(NUMS) else '▸'} <b>{book}</b>{' 🚀' if r.boosted else ''} · {esc(r.label())}")
+        extra = f" ≈{naira(s.stake_ngn)}" if r.currency == "USD" else ""
+        lines.append(f"      <code>{esc(a.rjust(w))} @ {o.rjust(wo)}</code>{extra}")
+    lines.append(RULE)
+    lines.append(f"💰 Bet {code(naira(sp.total_ngn))} → worst case <b>{esc(signed_naira(sp.worst_profit_ngn))}</b> "
+                 f"({sp.worst_pct:+.2f}%), best {esc(signed_naira(sp.best_profit_ngn))}")
+    facts = []
+    for lg in deal.legs:
+        if lg.rec.boosted and lg.rec.orig_odds:
+            facts.append(f"🚀 from {lg.rec.orig_odds:.2f}" + (f", max ${lg.rec.boost_max_stake:.0f}"
+                                                            if lg.rec.boost_max_stake else ""))
     if any(lg.rec.currency == "USD" for lg in deal.legs):
-        lines.append(f"💵 $1 = {naira(sp.fx)}" + ("" if fx_live else " <i>(estimate, live rate unavailable)</i>"))
+        facts.append(f"💵 $1 = {naira(sp.fx)}" + ("" if fx_live else " <i>(estimate)</i>"))
+    if facts:
+        lines.append(" · ".join(facts))
+    if sp.scaled:
+        lines.append("ℹ️ Stake leg is at its boost cap, so the other leg was scaled down to match (capped).")
+    if not fx_live and any(lg.rec.currency == "USD" for lg in deal.legs):
+        lines.append("ℹ️ <i>Exchange rate is an estimate, live rate unavailable.</i>")
     return lines
 
 
-def sport_text(deal, bank: float, fx: float, fx_live: bool) -> str:
+def _ctx(deal) -> str:
     d = deal.data
+    sp = d["sport"]
+    tour = d.get("tournament") or (sp.upper() if sp in ("mma", "nba") else sp.title())
+    tour = tour.split(":")[0].strip()
+    market = (d["market_label"] or "").split(" (")[0].strip()
+    parts = [x for x in (tour, market) if x]
+    return f"{SPORT_ICON.get(sp, '🏟')} " + esc(" · ".join(parts))
+
+
+def _notes(deal) -> list[str]:
+    d = deal.data
+    notes = list(d.get("notes", [])) + sorted({lg.rec.note for lg in deal.legs if lg.rec.note})
+    return [f"ℹ️ {esc(_short_note(n))}" for n in dict.fromkeys(notes)]
+
+
+def sport_text(deal, bank: float, fx: float, fx_live: bool) -> str:
     head = "🚀 Boost arb" if deal.kind == "boost" else "🎯 Arb"
     if any(lg.rec.boosted and "not which side" in lg.rec.note for lg in deal.legs):
         head = "🚀 Possible boost arb"
     sp = sport_split(deal, bank, fx)
-    ctx = " · ".join(esc(x) for x in (d["sport"].upper() if d["sport"] in ("mma", "nba") else d["sport"].title(),
-                                       d.get("tournament") or "", d["market_label"]) if x)
     lines = [f"<b>{head} #{deal.num} · {deal.margin:+.2f}%</b>",
-             f"Worst case <b>{esc(signed_naira(sp.worst_profit_ngn))}</b> ({sp.worst_pct:+.2f}%) on {naira(bank)}",
-             "",
              f"<b>{esc(deal.title)}</b>",
-             f"<i>{ctx}</i>",
-             f"🕒 {wat(deal.start_utc)}",
-             ""]
+             _ctx(deal),
+             f"🕒 {wat(deal.start_utc)}"]
     lines += split_lines(deal, sp, fx_live)
-    notes = list(d.get("notes", [])) + sorted({lg.rec.note for lg in deal.legs if lg.rec.note})
-    if notes:
-        lines += [""] + [f"ℹ️ {esc(n)}" for n in notes]
-    lines += ["", RISK_SPORT]
+    lines += _notes(deal)
+    lines += [RISK_SPORT]
     return "\n".join(lines)
 
 
 def split_text(deal, amt: float, fx: float, fx_live: bool) -> str:
     sp = sport_split(deal, amt, fx)
     return "\n".join([f"<b>🧮 Split #{deal.num} · {naira(amt)}</b>",
-                      f"Worst case <b>{esc(signed_naira(sp.worst_profit_ngn))}</b> ({sp.worst_pct:+.2f}%)",
-                      f"<i>{esc(deal.title)}</i>", ""]
-                     + split_lines(deal, sp, fx_live) + ["", RISK_SPORT])
+                      f"<b>{esc(deal.title)}</b>",
+                      f"🕒 {wat(deal.start_utc)}"]
+                     + split_lines(deal, sp, fx_live) + [RISK_SPORT])
+
+
+def deals_index(deals, bank: float) -> str:
+    """One compact list before the deal cards, so /deals reads like a menu."""
+    icons = {"sport": "🎯", "boost": "🚀", "cex": "💱", "p2p": "🇳🇬", "nft": "🖼"}
+    lines = [f"<b>📊 {len(deals)} open deal{'s' if len(deals) != 1 else ''}</b> · bank {code(naira(bank))}", ""]
+    for d in deals:
+        when = ""
+        if getattr(d, "start_utc", None) is not None:
+            when = " · " + d.start_utc.astimezone(TZ).strftime("%a %H:%M")
+        title = d.title.replace(" vs ", " v ")
+        if len(title) > 34:
+            title = title[:33] + "…"
+        lines.append(f"{icons.get(d.kind, '•')} <code>#{d.num} {d.margin:+6.2f}%</code> {esc(title)}{when}")
+    lines += ["", "<i>Details below, best first. Times are WAT.</i>"]
+    return "\n".join(lines)
 
 
 def cex_text(deal) -> str:
