@@ -99,10 +99,10 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
         log.info("ingest: %s", stored)
         return web.json_response({"ok": True, "stored": stored})
 
-    async def app_scan():
+    async def app_scan(progress=None):
         if app is None or state.owner is None:
-            return await scanner.scan(state)
-        return await bot.run_and_alert(app.bot, state, scanner)
+            return await scanner.scan(state, progress=progress)
+        return await bot.run_and_alert(app.bot, state, scanner, progress=progress)
 
     miniapp.routes(w, state, scanner, app_scan)
     w.router.add_post("/ingest", ingest)

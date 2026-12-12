@@ -28,7 +28,9 @@ NFT_MARKET_FEE = _f("NFT_MARKET_FEE", 2.0)       # % Magic Eden taker fee per si
 STAKE_BOOST_FACTOR = _f("STAKE_BOOST_FACTOR", 1.2)  # default (conservative) boosted = 1.2 x normal
 # Observed 2026-12-12: UFC 335 boosts were 1.5x; Man City v Chelsea (football) boosts were 1.2x (1.57->1.88, 4.80->5.76).
 STAKE_BOOST_FACTORS = {"mma": _f("STAKE_BOOST_MMA", 1.5), "football": _f("STAKE_BOOST_FOOTBALL", 1.2)}
-STAKE_BOOST_MAX_USD = _f("STAKE_BOOST_MAX_USD", 30)
+STAKE_BOOST_MAX_USD = _f("STAKE_BOOST_MAX_USD", 20)   # default: the lower cap seen, so we never over-stake
+# per-sport caps seen on Stake slips (2026-12-12): football boosts $20, UFC boosts $30
+STAKE_BOOST_MAX_BY_SPORT = {"football": _f("STAKE_BOOST_MAX_FOOTBALL", 20), "mma": _f("STAKE_BOOST_MAX_MMA", 30)}
 CRYPTO_ON = os.environ.get("CRYPTO_ON", "1") not in ("0", "false", "off")
 NFT_ON = os.environ.get("NFT_ON", "1") not in ("0", "false", "off")
 

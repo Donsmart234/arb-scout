@@ -175,10 +175,11 @@ async def send_deal(bot, state, scanner, deal, chat_id=None, message_id=None):
     return await edit_or_send(bot, chat_id or state.owner, message_id, text, markup)
 
 
-async def run_and_alert(bot, state, scanner, announce_chat=None) -> dict:
+async def run_and_alert(bot, state, scanner, announce_chat=None, progress=None) -> dict:
     """Full scan + alerts for new/improved deals. Used by /scan (with a live loading message in
     `announce_chat`) and by POST /scan from cron (no loading message, only results)."""
-    live = prog = None
+    live = None
+    prog = progress
     asked_relay = False
     if announce_chat is not None and gh.enabled() and scanner.relay.stale(scanner.relay_needed() or ()):
         asked_relay = await gh.dispatch()   # never from POST /scan (the workflow itself calls that)

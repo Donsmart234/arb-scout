@@ -139,3 +139,45 @@ class LiveMessage:
         if wait > 0:
             await asyncio.sleep(wait)
         await self._edit(text, **kw)
+
+
+class ScanLog(Progress):
+    """Progress that also keeps a terminal-style log for the Mini App (polled by the page)."""
+
+    def __init__(self, names: list[str]):
+        super().__init__("scan", names)
+        self.lines: list[dict] = []
+        self.finished = False
+        self.failed = False
+        self.log("sys", f"arbscout scan --sources {len(names)}")
+        self.log("sys", "queue: " + ", ".join(names))
+
+    def log(self, kind: str, text: str):
+        self.lines.append({"t": round(time.monotonic() - self.t0, 2), "k": kind, "x": text})
+
+    def start(self, name):
+        if self.sources.get(name, {}).get("state") != "running":
+            self.log("run", f"GET  {name}")
+        super().start(name)
+
+    def done(self, name, state: str, count: int = 0, unit: str = "", note: str = ""):
+        super().done(name, state, count, unit, note)
+        s = self.sources[name]
+        if s["state"] == "ok":
+            what = f"{s['count']} {s['unit']}".strip() if s["count"] is not None else s["unit"]
+            self.log("ok", f"200  {name}  {what}")
+        else:
+            self.log("err" if s["state"] == "blocked" else "warn",
+                     f"{'ERR' if s['state'] == 'blocked' else 'NIL'}  {name}  {s['note'] or s['state']}")
+
+    def finish(self, summary: dict | None, deals: list | None = None, error: str = ""):
+        if error:
+            self.failed = True
+            self.log("err", f"scan aborted: {error}")
+        else:
+            summary = summary or {}
+            self.log("sys", f"matched {summary.get('events', 0)} events, {summary.get('prices', 0)} prices")
+            for d in (deals or [])[:6]:
+                self.log("hit", f"#{d.num}  {d.margin:+.2f}%  {d.title}")
+            self.log("sys", f"done in {summary.get('seconds', 0):.1f}s  ·  {len(deals or [])} deal(s)")
+        self.finished = True

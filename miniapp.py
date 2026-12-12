@@ -11,8 +11,11 @@ from urllib.parse import parse_qsl
 
 from aiohttp import web
 
+import asyncio
+
 import config
 import fmt
+from progress import ScanLog
 
 PAGE = Path(__file__).parent / "webapp" / "index.html"
 MAX_AGE = 24 * 3600
@@ -61,7 +64,8 @@ def deal_json(d, bank: float, fx: float, fx_live: bool) -> dict:
 
 
 def routes(w: web.Application, state, scanner, run_scan):
-    """run_scan(): coroutine running a full scan + alerts, returns summary dict."""
+    """run_scan(progress): coroutine running a full scan + alerts with a ScanLog, returns summary dict."""
+    cur = {"log": None, "task": None}
 
     def owner(r):
         user = check_init_data(r.headers.get("X-Init-Data", ""), config.TELEGRAM_BOT_TOKEN)
@@ -74,6 +78,7 @@ def routes(w: web.Application, state, scanner, run_scan):
         deals = sorted(scanner.deals, key=lambda d: (d.start_utc or far, -d.margin))
         return {"ok": True, "bank": bank, "fx": round(fx, 2), "fx_live": live,
                 "last_scan": scanner.last_scan.get("at"), "scanning": scanner.lock.locked(),
+                "books": [{"name": b.name, "ok": b.ok, "status": b.status, "events": b.events} for b in scanner.books],
                 "deals": [deal_json(d, bank, fx, live) for d in deals]}
 
     async def page(_r):
@@ -97,14 +102,40 @@ def routes(w: web.Application, state, scanner, run_scan):
         await state.save()
         return web.json_response(payload())
 
+    async def _scan_job(slog):
+        try:
+            summary = await run_scan(slog)
+            slog.finish(summary, sorted(scanner.deals, key=lambda d: -d.margin))
+        except Exception as e:  # noqa: BLE001
+            slog.finish(None, error=type(e).__name__)
+
     async def scan(r):
         if not owner(r):
             return web.json_response({"ok": False, "error": "private"}, status=403)
-        if not scanner.lock.locked():
-            await run_scan()
-        return web.json_response(payload())
+        log = cur["log"]
+        if not (log and not log.finished) and not scanner.lock.locked():
+            log = ScanLog(scanner.source_names(state))
+            cur["log"] = log
+            cur["task"] = asyncio.get_running_loop().create_task(_scan_job(log))
+        elif log is None:
+            return web.json_response({"ok": True, "busy": True, "lines": [], "finished": False, "next": 0})
+        return web.json_response({"ok": True, "lines": log.lines, "finished": log.finished, "next": len(log.lines)})
+
+    async def scan_log(r):
+        if not owner(r):
+            return web.json_response({"ok": False, "error": "private"}, status=403)
+        log = cur["log"]
+        if log is None:
+            return web.json_response({"ok": True, "lines": [], "finished": True, "next": 0})
+        try:
+            since = max(0, int(r.query.get("since", "0")))
+        except ValueError:
+            since = 0
+        return web.json_response({"ok": True, "lines": log.lines[since:], "finished": log.finished,
+                                  "failed": log.failed, "next": len(log.lines)})
 
     w.router.add_get("/app", page)
     w.router.add_get("/api/data", data)
     w.router.add_post("/api/bank", set_bank)
     w.router.add_post("/api/scan", scan)
+    w.router.add_get("/api/scan/log", scan_log)
