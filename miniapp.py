@@ -17,6 +17,8 @@ import config
 import fmt
 from progress import ScanLog
 
+RELAY_SH = Path(__file__).resolve().parent / "scripts" / "phone_relay.sh"
+
 PAGE = Path(__file__).parent / "webapp" / "index.html"
 MAX_AGE = 24 * 3600
 
@@ -134,6 +136,20 @@ def routes(w: web.Application, state, scanner, run_scan):
         return web.json_response({"ok": True, "lines": log.lines[since:], "finished": log.finished,
                                   "failed": log.failed, "next": len(log.lines)})
 
+    async def relay_sh(_r):
+        return web.FileResponse(RELAY_SH, headers={"Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"})
+
+    async def relay_setup(r):
+        if not owner(r):
+            return web.json_response({"ok": False, "error": "private"}, status=403)
+        base = config.PUBLIC_URL.rstrip("/") if getattr(config, "PUBLIC_URL", "") else f"{r.scheme}://{r.host}"
+        if base.startswith("http://") and "onrender.com" in base:
+            base = "https://" + base[7:]
+        cmd = f"curl -fsSL {base}/relay.sh | ARB_URL={base} ARB_TOKEN={config.SCAN_TOKEN} bash"
+        return web.json_response({"ok": True, "cmd": cmd})
+
+    w.router.add_get("/relay.sh", relay_sh)
+    w.router.add_get("/api/relay-setup", relay_setup)
     w.router.add_get("/app", page)
     w.router.add_get("/api/data", data)
     w.router.add_post("/api/bank", set_bank)

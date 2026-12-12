@@ -14,8 +14,8 @@ import time
 from net import Blocked, Http
 
 log = logging.getLogger("relay")
-SOURCES = ("Stake", "SportyBet", "Binance", "Bybit P2P")
-MAX_AGE_S = 6.5 * 3600         # cron runs every 6 h
+SOURCES = ("Stake", "SportyBet", "Binance", "Bybit P2P", "Bet9ja")   # Bet9ja only from a Nigerian phone relay
+MAX_AGE_S = 6.5 * 3600         # GitHub cron runs every 30 min; phone relay every 10 min while on
 STALE_S = 30 * 60              # older than this: on-demand /scan may ask GitHub for a fresh run
 VOLATILE_KEYS = ("amount", "transAmount")   # bankroll-dependent filters the server applies itself
 
@@ -102,7 +102,7 @@ class RelayCache:
             return None
         return ReplayHttp(self.data[source]["calls"]), a
 
-    def stale(self, sources=SOURCES, now: float | None = None) -> bool:
+    def stale(self, sources=SOURCES[:4], now: float | None = None) -> bool:
         return any((self.age(s, now) is None or self.age(s, now) > STALE_S) for s in sources)
 
     # ---- optional persistence (Supabase), so a restart does not lose the last relay run

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import json
 import logging
 import signal
 
@@ -73,6 +74,9 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
                 out["pinned_state_message"] = bool(pm and (pm.text or "").startswith("#arbscout-state"))
             except Exception as e:  # noqa: BLE001
                 out["pinned_state_message"] = f"unknown ({type(e).__name__})"
+        dump = r.query.get("dump", "")
+        if dump in scanner.relay.data:
+            out["dump"] = json.dumps(scanner.relay.data[dump]["calls"][:2])[:6000]
         if r.query.get("probe", "1") != "0":
             out["probes"] = await diag.run(r.query.get("only", ""))
         return web.json_response(out)
