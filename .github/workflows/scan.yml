@@ -1,0 +1,29 @@
+name: scheduled-scan
+
+on:
+  schedule:
+    - cron: "0 0,6,12,18 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wake the Render service (free tier sleeps), retry up to 3 minutes
+        env:
+          SCAN_URL: ${{ secrets.ARB_SCOUT_URL }}
+        run: |
+          for i in $(seq 1 18); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$SCAN_URL/health" || true)
+            echo "attempt $i: $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "service did not wake in 3 minutes"; exit 1
+      - name: Run scan
+        env:
+          SCAN_URL: ${{ secrets.ARB_SCOUT_URL }}
+          SCAN_TOKEN: ${{ secrets.SCAN_TOKEN }}
+        run: |
+          curl -sS --fail --max-time 300 -X POST -H "X-Scan-Token: $SCAN_TOKEN" "$SCAN_URL/scan"
