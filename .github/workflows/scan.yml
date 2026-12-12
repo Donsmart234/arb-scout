@@ -5,11 +5,24 @@ on:
     - cron: "0 0,6,12,18 * * *"
   workflow_dispatch: {}
 
+concurrency:
+  group: arb-scout-scan
+  cancel-in-progress: false
+
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install relay dependencies
+        run: pip install "aiohttp>=3.9,<4" tzdata
+
       - name: Wake the Render service (free tier sleeps), retry up to 3 minutes
         env:
           SCAN_URL: ${{ secrets.ARB_SCOUT_URL }}
@@ -21,9 +34,24 @@ jobs:
             sleep 10
           done
           echo "service did not wake in 3 minutes"; exit 1
-      - name: Run scan
+
+      - name: Relay sources Render cannot reach (Stake, SportyBet, Binance, Bybit P2P)
+        continue-on-error: true
+        env:
+          ARB_SCOUT_URL: ${{ secrets.ARB_SCOUT_URL }}
+          SCAN_TOKEN: ${{ secrets.SCAN_TOKEN }}
+        run: python scripts/remote_fetch.py
+
+      - name: Run scan (waits if a Telegram /scan is already running)
         env:
           SCAN_URL: ${{ secrets.ARB_SCOUT_URL }}
           SCAN_TOKEN: ${{ secrets.SCAN_TOKEN }}
         run: |
-          curl -sS --fail --max-time 300 -X POST -H "X-Scan-Token: $SCAN_TOKEN" "$SCAN_URL/scan"
+          for i in 1 2 3 4 5 6; do
+            out=$(curl -sS --fail --max-time 300 -X POST -H "X-Scan-Token: $SCAN_TOKEN" "$SCAN_URL/scan")
+            echo "$out"
+            case "$out" in
+              *"already scanning"*) echo "scan in progress, retrying in 30 s"; sleep 30 ;;
+              *) exit 0 ;;
+            esac
+          done
