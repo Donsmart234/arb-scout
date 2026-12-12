@@ -60,12 +60,12 @@ def test_manual_scan_shows_loading_then_summary_then_alerts():
         b, st, sc = FakeBot(), State(), FakeScanner()
         st.owner = 42
         s = await bot.run_and_alert(b, st, sc, announce_chat=42)
-        return b, s
-    b, s = asyncio.run(run())
+        return b, s, sc
+    b, s, sc = asyncio.run(run())
     assert "Scanning" in b.sent[0] and "%" in b.sent[0]          # loading message first
     assert b.edits and "Scan done" in b.edits[-1] and "boost deals" in b.edits[-1]
     alerts = b.sent[1:]
-    assert alerts and all("Not financial advice" in a for a in alerts) and s["alerts_sent"] == len(alerts)
+    assert len(alerts) == 1 and "Not financial advice" in alerts[0] and s["alerts_sent"] == len(sc.deals)
 
 
 def test_cron_scan_sends_only_results_and_dedupes():
