@@ -52,6 +52,16 @@ def test_subscribe_approve_then_alerts_only_sports():
         n0 = len(b.sent)
         s = await bot.run_and_alert(b, st, sc)
         assert s.get("subscriber_alerts") == 1 and len(b.sent) == n0 + 2   # owner + subscriber
+        assert "Locked" in subs.home_view(st, sc, 8)[0] and "live now" in subs.home_view(st, sc, 8)[0]
+        subs.rec(st, 8)                                               # a non-payer gets a locked teaser once a day
+        st["sent"] = {}
+        n1 = len(b.sent)
+        await bot.run_and_alert(b, st, sc)
+        assert any("Locked" in x for x in b.sent[n1:]) and not any("Locked" in x and "Bet" in x for x in b.sent[n1:])
+        st["sent"] = {}
+        n2 = len(b.sent)
+        await bot.run_and_alert(b, st, sc)
+        assert sum("Locked" in x for x in b.sent[n2:]) == 0
         await subs.on_button(upd(Q("s:det:1", 7, b), 7), c, st, sc)
         assert "%" in b.edits[-1] and "Recalculate" not in b.edits[-1]
         return st
