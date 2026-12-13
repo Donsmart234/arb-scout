@@ -114,7 +114,7 @@ class Scanner:
                 b.status = "Nigeria only: turn on phone relay"
                 err = self.relay.errors.get(b.name)
                 if err and time.time() - err[0] < 3600:
-                    b.status = f"phone relay could not read it: {err[1][:90]}"
+                    b.status = f"phone relay could not read it: {err[1][:300]}"
         except BudgetExceeded:
             b.ok, b.status = False, "skipped: request budget used up"
         except Exception as e:  # noqa: BLE001

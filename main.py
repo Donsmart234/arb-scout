@@ -104,7 +104,7 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
                     log.warning("relay persist failed: %s", type(ex).__name__)
         errs = d.get("errors") if isinstance(d.get("errors"), dict) else {}
         for name, line in errs.items():
-            scanner.relay.errors[str(name)] = (float(d.get("at") or time.time()), str(line)[:160])
+            scanner.relay.errors[str(name)] = (float(d.get("at") or time.time()), str(line)[:400])
         log.info("ingest: %s errors: %s", stored, list(errs))
         return web.json_response({"ok": True, "stored": stored})
 
