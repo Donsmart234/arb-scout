@@ -20,10 +20,27 @@ def test_example_is_never_recent_and_is_rescaled():
                   bet(now - timedelta(days=2), title="Old A vs Old B")]
     ex = preview.example(st, now)
     assert ex["title"] == "Old A vs Old B" and not ex["demo"]
-    assert sum(lg["stake_ngn"] for lg in ex["legs"]) in (9999, 10000, 10001)   # owner's own stakes never shown
-    assert ex["result"]["status"] == "won"
+    assert ex["total_ngn"] == 10000 and not ex["void"]   # standard bank: the owner's own stakes never show
     t = preview.example_text(ex)
-    assert "Example, expired" in t and "Live X" not in t
+    assert "Example, expired" in t and "Live X" not in t and "members only" in t
+
+
+def test_example_never_reveals_how_the_play_is_built():
+    now = datetime(2026, 12, 13, 9, 0, tzinfo=timezone.utc)
+    st = State()
+    st["bets"] = [bet(now - timedelta(days=2), title="Old A vs Old B")]
+    for ex in (preview.example(st, now), preview.example(State())):
+        assert set(ex) == set(preview.PUBLIC_KEYS)
+        blob = (str(ex) + preview.example_text(ex) + preview.steps_text()).lower()
+        for bad in ("sportybet", "stake ", "book a", "book b", "draw or", "@", "legs", "odds", "cover", "both",
+                    "every outcome", "hedge", "arbitrage", "sure", "guarantee", "bookmaker", "bookie"):
+            assert bad not in blob, bad
+        assert "result:" in preview.example_text(ex).lower() and "%" in preview.example_text(ex)
+
+
+def test_risk_text_does_not_hint_the_method():
+    import subs
+    assert "limit" not in subs.risk().lower() and "bookmaker" not in subs.pitch().lower()
 
 
 def test_demo_when_no_past_play():

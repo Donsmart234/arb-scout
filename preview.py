@@ -1,6 +1,8 @@
 """'How it works' preview for people who aren't paying members (bot /start and the Mini App).
 
-Shows three vague steps, ONE fully revealed example play and today's live plays as locked cards (sport only).
+Shows three vague steps, ONE example play and today's live plays as locked cards (sport only).
+Non-members NEVER see how a play is built: no legs or picks, no bookmaker names or logos, no odds, no stake split,
+no count of bookmakers. The example shows only sport/league, the match, its date and the result on a standard bank.
 The example is never a live or current deal: it comes from a recorded play whose start time is past (event under
 way or over, so its prices are long stale), or a static demo when none exists. It is always stamped
 "Example, expired". Stakes are rescaled to a standard bank so the owner's own amounts never show."""
@@ -20,9 +22,9 @@ SPORT_NAME = {"football": "Football", "soccer": "Football", "mma": "MMA", "tenni
 
 def steps() -> list[tuple[str, str]]:
     b = config.BRAND
-    return [(f"{b} finds an edge", "It watches sports markets around the clock and flags rare pricing edges."),
-            ("You get the play", "What to back, where, and how much, worked out for your bankroll."),
-            ("You place it yourself", f"On your own accounts. {b} never places bets or holds your money.")]
+    return [(f"{b} finds an edge", "Our system spots rare opportunities in sports markets."),
+            ("You get the play", "Exactly what to do, sized for your bankroll."),
+            ("You place it yourself", f"{b} never places bets or holds your money.")]
 
 
 def _dt(v):
@@ -35,7 +37,7 @@ def _dt(v):
         return None
 
 
-DEMO = {"title": "Example City vs Sample United", "sport": "football", "tournament": "Example league",
+DEMO = {"title": "Example City vs Sample United", "sport": "football", "tournament": "Example league",  # internal only
         "start": "2026-12-06T15:00:00+00:00", "demo": True, "status": "settled", "won": 0,
         "legs": [{"book": "Book A", "pick": "Example City", "odds": 2.10},
                  {"book": "Book B", "pick": "Draw or Sample United", "odds": 2.05}]}
@@ -72,7 +74,24 @@ def _scale(bet: dict) -> dict | None:
             "result": result, "demo": bool(bet.get("demo"))}
 
 
+PUBLIC_KEYS = ("title", "sport", "sport_name", "tournament", "date", "total_ngn", "profit", "pct", "void", "demo")
+
+
+def public(ex: dict) -> dict:
+    """What a non-member may see of the example: no legs, books, odds or stakes."""
+    r = ex.get("result") or {}
+    void = r.get("status") == "void"
+    profit = 0 if void else (r.get("profit") if r.get("status") == "won" else ex["worst"])
+    out = dict(ex, profit=round(profit), pct=round(profit / ex["total_ngn"] * 100, 1), void=void)
+    return {k: out[k] for k in PUBLIC_KEYS}
+
+
 def example(state, now: datetime | None = None) -> dict:
+    """Public-safe example (see public())."""
+    return public(_example(state, now))
+
+
+def _example(state, now: datetime | None = None) -> dict:
     """Most recent recorded play whose event started at least MIN_AGE ago; settled ones first. Else the demo."""
     now = now or datetime.now(timezone.utc)
     cands = []
@@ -108,17 +127,12 @@ def example_text(ex: dict) -> str:
     icon = fmt.SPORT_ICON.get(ex["sport"], "🏟")
     head = f"<b>Example, expired</b>{' · ' + esc(ex['date']) if ex['date'] else ''}" + (" · demo" if ex["demo"] else "")
     lines = [head, f"{icon} <b>{esc(ex['title'])}</b>" + (f" · {esc(ex['tournament'])}" if ex["tournament"] else "")]
-    for lg in ex["legs"]:
-        lines.append(f"▸ {esc(lg['book'])}: <b>{esc(lg['pick'])}</b> @ {lg['odds']:.2f} · stake "
-                     f"<code>{fmt.naira(lg['stake_ngn'])}</code>")
-    r = ex["result"]
-    if r and r["status"] == "won":
-        lines.append(f"Result: {esc(ex['legs'][r['leg']]['pick'])} won · {fmt.signed_naira(r['profit'])} "
-                     f"on {fmt.naira(ex['total_ngn'])}")
-    elif r:
-        lines.append("Result: void, stakes returned")
+    if ex["void"]:
+        lines.append("Result: void, stake returned")
     else:
-        lines.append(f"Worked out for a {fmt.naira(ex['total_ngn'])} bankroll")
+        lines.append(f"Result: <b>{fmt.signed_naira(ex['profit'])}</b> on {fmt.naira(ex['total_ngn'])} "
+                     f"({ex['pct']:+.1f}%)")
+    lines.append("🔒 <i>Play details, members only</i>")
     return "\n".join(lines)
 
 

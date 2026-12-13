@@ -54,8 +54,8 @@ COMMANDS = [("start", "Welcome card and quick actions"),
             ("help", "All commands")]
 HTML = dict(parse_mode=ParseMode.HTML, disable_web_page_preview=True)
 # Public bot profile. Set at startup only when SET_BOT_PROFILE=1 (so a manual edit in BotFather isn't overwritten).
-DESCRIPTION = (f"{config.BRAND} spots rare pricing edges in sports markets and sends you a clean, ready-to-use play: "
-               "what to back, where, and how much.\n\n"
+DESCRIPTION = (f"{config.BRAND} spots rare opportunities in sports markets and sends you a clean, ready-to-use play: "
+               "exactly what to do, sized for your bankroll.\n\n"
                f"Members only. You stay in full control: {config.BRAND} never places bets or holds your money. "
                "Like any market, edges carry risk.\n\nTap Start to join.")
 SHORT_DESCRIPTION = "Sharp sports edges, delivered. You stay in control."

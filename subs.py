@@ -23,10 +23,11 @@ PRICE_NGN = float(os.environ.get("SUB_PRICE_NGN", "10000") or 10000)
 PERIOD_DAYS = int(os.environ.get("SUB_DAYS", "7") or 7)
 DEFAULT_BANK = 10_000.0
 HTML = dict(parse_mode=ParseMode.HTML, disable_web_page_preview=True)
-PITCH = ("{brand} spots rare pricing edges in sports markets and sends you a clean, ready-to-use play: "
-         "what to back, where, and how much.")
-RISK = ("<i>You stay in full control: {brand} never places bets or holds your money. Like any market, edges carry "
-        "risk: prices move and a bookmaker can limit an account. Only stake what you can afford.</i>")
+PITCH = ("{brand} spots rare opportunities in sports markets and sends you a clean, ready-to-use play: "
+         "exactly what to do, sized for your bankroll.")
+RISK_PLAIN = ("You stay in full control: {brand} never places bets or holds your money. Like any market, edges carry "
+              "risk. Only stake what you can afford.")
+RISK = "<i>" + RISK_PLAIN + "</i>"
 
 
 def pitch() -> str:
@@ -586,7 +587,7 @@ async def on_published(bot, state, scanner, deal) -> int:
             s["teased"] = now
             try:
                 await bot.send_message(int(sid), "<b>A new play just went live.</b>\n"
-                                                 "<i>Locked. Members see exactly what to back, where, and how much.</i>",
+                                                 "<i>Locked. Members see exactly what to do, sized for their bankroll.</i>",
                                        reply_markup=KB([[B(f"Subscribe · {price()}", callback_data="s:sub")]]), **HTML)
             except Exception as e:  # noqa: BLE001
                 log.warning("teaser failed: %s", type(e).__name__)

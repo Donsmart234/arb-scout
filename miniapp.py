@@ -335,9 +335,7 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
             "price": subs.price(), "bot": uname.lstrip("@"),
             "ref": {"pitch": refs.pitch(), "link": refs.link(uname, uid) if uid else ""},
             "pitch": subs.PITCH.format(brand=config.BRAND),
-            "risk": (f"You stay in full control: {config.BRAND} never places bets or holds your money. Like any "
-                     "market, edges carry risk: prices move and a bookmaker can limit an account. "
-                     "Only stake what you can afford.")})
+            "risk": subs.RISK_PLAIN.format(brand=config.BRAND)})
 
     async def review(r):
         """Owner publishes a deal to members, or skips it."""

@@ -8,6 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <meta name="theme-color" content="#0A0F1C">
+<meta name="description" content="Sharp sports edges, delivered. You stay in control.">
+<meta property="og:title" content="__BRAND__">
+<meta property="og:description" content="Sharp sports edges, delivered. You stay in control.">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -279,6 +282,7 @@ svg{display:block}
 .pv-hero h1{font-family:var(--disp);font-size:30px;line-height:1.08;letter-spacing:-.035em;margin:0 0 10px;font-weight:700}
 .pv-hero p{margin:0;color:var(--t2);font-size:14.5px;line-height:1.55}
 .steps{display:grid;gap:10px;margin-bottom:8px}
+.exlock{position:relative;margin:10px 0 12px;border-radius:14px;overflow:hidden;border:1px solid var(--ln0);min-height:92px}.exlock .blur{padding:14px;display:flex;flex-direction:column;gap:9px;filter:blur(3px);opacity:.55}.exlock .blur i{display:block;height:11px;border-radius:6px;background:var(--ln0)}.exlock .ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:var(--t2)}.exlock .ov span{display:inline-flex;gap:6px;align-items:center}
 .stp{display:flex;gap:14px;align-items:flex-start;background:var(--card),var(--s1);border:1px solid var(--ln0);border-radius:18px;padding:14px 16px;box-shadow:var(--lift);animation:ci .45s var(--ease) both;animation-delay:calc(var(--i,0) * 70ms)}
 .stp .n{flex:none;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-family:var(--disp);font-weight:700;font-size:13px;color:#06140B;background:var(--grad);box-shadow:0 0 16px -4px rgba(91,234,106,.6)}
 .stp b{display:block;font-size:14.5px;font-weight:650;letter-spacing:-.2px}
@@ -791,13 +795,12 @@ async function loadPreview() {
   $("preview").classList.add("on"); $("dock").style.display = "none";
   const ex = P.example;
   const steps = P.steps.map((s, i) => `<div class="stp" style="--i:${i}"><span class="n">${i + 1}</span><div><b>${esc(s.title)}</b><span>${esc(s.text)}</span></div></div>`).join("");
-  const legs = ex.legs.map(l => `<div class="leg">${badge(l.book)}<div class="lp"><b>${esc(l.pick)}</b><small>${esc(l.book)}</small><div class="stake">Stake ${ngn(l.stake_ngn)}</div></div><div class="od">${l.odds.toFixed(2)}</div></div>`).join("");
-  const r = ex.result;
-  const res = r && r.status === "won" ? `<div class="res"><span>Result · ${esc(ex.legs[r.leg].pick)} won</span><b>${signed(r.profit)}</b></div>`
-            : r ? `<div class="res"><span>Result · void, stakes returned</span><b>${ngn(0)}</b></div>` : "";
+  const res = ex.void ? `<div class="res"><span>Result · void, stake returned</span><b>${ngn(0)}</b></div>`
+            : `<div class="res"><span>Result · ${signed(ex.profit)} on ${ngn(ex.total_ngn)}</span><b>${ex.pct >= 0 ? "+" : ""}${ex.pct.toFixed(1)}%</b></div>`;
   const exCard = `<div class="card ex" style="--i:0"><div class="exs"><span class="stamp">Example, expired${ex.date ? " · " + esc(ex.date) : ""}</span></div><div class="ch"><span class="tag">${esc(ex.sport_name)}${ex.tournament ? " · " + esc(ex.tournament) : ""}</span></div>
-    <div class="ct">${esc(noEmoji(ex.title))}</div><div class="legs">${legs}</div>${res ? `<div style="height:10px"></div>${res}` : ""}
-    <div class="cf"><small>Worked out for ${ngn(ex.total_ngn)}</small><span class="edge"><b class="num">${signed(ex.worst)}</b><span class="pill">${ex.worst_pct >= 0 ? "+" : ""}${ex.worst_pct.toFixed(1)}%</span></span></div></div>`;
+    <div class="ct">${esc(noEmoji(ex.title))}</div>
+    <div class="exlock"><div class="blur"><i style="width:44%"></i><i style="width:78%;height:15px"></i><i style="height:34px"></i></div><div class="ov"><span>${ico("lock", 12)}Play details, members only</span></div></div>
+    ${res}</div>`;
   const locked = P.locked.length ? P.locked.map((l, i) => `<div class="card lock" style="--i:${i + 1}"><div class="blur"><i style="width:34%"></i><i style="width:72%;height:15px"></i><i style="height:38px"></i><i style="height:38px"></i></div>
       <div class="ov"><b>${esc(l.sport)}</b><span>${ico("lock", 12)}Members only</span></div></div>`).join("")
     : `<div class="empty" style="padding:26px 20px">${ico("clock", 20)}<b>No live plays this minute</b><div style="font-size:13px;margin-top:6px;color:var(--t3)">Members get each new one the moment it appears.</div></div>`;
