@@ -8,8 +8,10 @@ from datetime import datetime, timezone
 
 from books.base import OU_LINE, Book, slug_us
 from models import OddsRec
+from net import Blocked
 
 HOSTS = ("https://1xbet.ng", "https://1xbet.com")
+PATHS = ("/service-api/LineFeed/Get1x2_VZip", "/LineFeed/Get1x2_VZip")
 SPORT_IDS = {"football": 1, "basketball": 3, "tennis": 4, "boxing": 9, "mma": 56}
 URL_SPORT = {"football": "football", "basketball": "basketball", "tennis": "tennis", "boxing": "boxing", "mma": "mma"}
 
@@ -51,15 +53,16 @@ class OneXBet(Book):
     name = "1xBet"
 
     async def fetch(self, http, sports=None):
-        recs, last = [], None
+        errs = []
         for host in HOSTS:
-            try:
-                for sport in sports or self.sports:
-                    data = await http.get(f"{host}/LineFeed/Get1x2_VZip?sports={SPORT_IDS[sport]}&count=50&lng=en"
-                                          f"&mode=4&country=132&getEmpty=true")
-                    recs += parse(sport, data, host)
-                return recs
-            except Exception as e:  # noqa: BLE001  try the next mirror once, then give up
-                last = e
+            for path in PATHS:
                 recs = []
-        raise last
+                try:
+                    for sport in sports or self.sports:
+                        data = await http.get(f"{host}{path}?sports={SPORT_IDS[sport]}&count=50&lng=en"
+                                              f"&mode=4&country=132&getEmpty=true")
+                        recs += parse(sport, data, host)
+                    return recs
+                except Exception as e:  # noqa: BLE001  try the next mirror / path, then give up
+                    errs.append(f"{host[8:]}{path.split('/Get')[0]}: {str(e)[:60]}")
+        raise Blocked(" | ".join(errs)[:300])
