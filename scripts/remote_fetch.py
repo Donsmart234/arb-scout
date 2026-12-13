@@ -66,7 +66,7 @@ async def grab(name: str) -> tuple[list, str]:
             raise ValueError("unknown source")
         return http.calls, f"ok: {msg}, {len(http.calls)} calls, {time.time() - t0:.0f}s"
     except Exception as e:  # noqa: BLE001
-        return [], f"FAILED: {type(e).__name__} {str(e)[:120]}"
+        return [], f"FAILED: {type(e).__name__} {str(e)[:350]}"
     finally:
         await http.close()
 
@@ -79,7 +79,7 @@ async def main(only: list[str], dry: bool, out: str | None) -> int:
         if calls:
             sources[name] = {"at": at, "calls": calls}
         else:
-            errors[name] = line[:160]
+            errors[name] = line[:400]
     body = gzip.compress(json.dumps({"sources": sources, "errors": errors, "at": at},
                                     separators=(",", ":")).encode())
     print(f"payload: {len(sources)} sources, {len(body) / 1024:.0f} KB gzip")
