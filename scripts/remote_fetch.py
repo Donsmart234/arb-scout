@@ -73,16 +73,19 @@ async def grab(name: str) -> tuple[list, str]:
 
 async def main(only: list[str], dry: bool, out: str | None) -> int:
     results = await asyncio.gather(*(grab(n) for n in only))
-    sources, at = {}, time.time()
+    sources, errors, at = {}, {}, time.time()
     for name, (calls, line) in zip(only, results):
         print(f"{name}: {line}")
         if calls:
             sources[name] = {"at": at, "calls": calls}
-    body = gzip.compress(json.dumps({"sources": sources}, separators=(",", ":")).encode())
+        else:
+            errors[name] = line[:160]
+    body = gzip.compress(json.dumps({"sources": sources, "errors": errors, "at": at},
+                                    separators=(",", ":")).encode())
     print(f"payload: {len(sources)} sources, {len(body) / 1024:.0f} KB gzip")
     if out:
         Path(out).write_bytes(body)
-    if dry or not sources:
+    if dry or not (sources or errors):
         return 0 if sources else 1
     url = os.environ.get("ARB_SCOUT_URL", "https://arb-scout.onrender.com").rstrip("/") + "/ingest"
     tok = os.environ.get("SCAN_TOKEN", "").strip()
