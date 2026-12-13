@@ -49,3 +49,17 @@ def test_mma_winner_and_settle_open():
     finally:
         results.fetch = orig
     assert n == 1 and b["status"] == "settled" and b["won"] == 1 and b["profit"] == 2100 and b["auto"]
+
+
+TENNIS = {"events": [{"date": "2026-12-09T00:00Z", "competitions": [], "groupings": [{"competitions": [
+    {"date": "2026-12-09T15:45Z", "status": {"type": {"completed": True}}, "competitors": [
+        {"winner": True, "athlete": {"displayName": "Jan Kumstat"}},
+        {"winner": False, "athlete": {"displayName": "Rei Sakamoto"}}]}]}]}]}
+
+
+def test_tennis_winner_from_groupings_swapped():
+    res = results.parse("tennis", TENNIS)
+    assert len(res) == 1 and res[0]["winner"] == "home"
+    b = _bet("tennis", "Sakamoto, Rei", "Kumstat, Jan", [("WIN2", "1", "", 10800), ("WIN2", "2", "", 10700)],
+             start="2026-12-09T15:45:00+00:00")
+    assert results.outcome(b, *results.find(b, res)) == 1
