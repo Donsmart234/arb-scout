@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from html import escape as esc
 
-from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp, Update, WebAppInfo
+from telegram import BotCommand, BotCommandScopeChat, BotCommandScopeDefault, InlineKeyboardButton, MenuButtonCommands, InlineKeyboardMarkup, MenuButtonWebApp, Update, WebAppInfo
 
 import config
 from telegram.constants import ParseMode
@@ -12,6 +12,7 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Cont
 
 import fmt
 import gh
+import subs
 from progress import LiveMessage, Progress
 from state import mark_sent, should_alert
 
@@ -32,6 +33,10 @@ HELP = (
     "<b>Extras</b>\n"
     "/crypto <code>on|off</code> · CEX gaps + naira P2P\n"
     "/nft <code>on|off</code> · NFT floor vs bid (Magic Eden)\n\n"
+    "<b>Subscribers</b>\n"
+    "/subs · who's paid, income, approvals\n"
+    "/payinfo <code>Bank, acct no, name</code> · shown to subscribers\n"
+    "/grant <code>chat_id [days]</code> · /revoke <code>chat_id</code>\n\n"
     "<i>Auto-scans every 6 h: 01:00, 07:00, 13:00, 19:00 WAT.</i>"
 )
 COMMANDS = [("start", "Welcome card and quick actions"),
@@ -44,6 +49,10 @@ COMMANDS = [("start", "Welcome card and quick actions"),
             ("crypto", "CEX gaps + naira P2P: on or off"),
             ("nft", "NFT floor vs bid: on or off"),
             ("cbank", "Crypto bankroll in USD: /cbank 50"),
+            ("subs", "Subscribers, income, approvals"),
+            ("payinfo", "Set payment details subscribers see"),
+            ("grant", "Give access: /grant chat_id [days]"),
+            ("revoke", "Remove access: /revoke chat_id"),
             ("help", "All commands")]
 HTML = dict(parse_mode=ParseMode.HTML, disable_web_page_preview=True)
 
@@ -103,7 +112,7 @@ async def guard(update: Update, ctx) -> bool:
     if update.callback_query:
         await update.callback_query.answer("Private bot.", show_alert=True)
     elif update.effective_message:
-        await update.effective_message.reply_text("Sorry, this is a private bot.")
+        await update.effective_message.reply_text("That's an admin command. Tap /start to see your deals.")
     return False
 
 
@@ -210,6 +219,10 @@ async def run_and_alert(bot, state, scanner, announce_chat=None, progress=None) 
             sent = n
         except Exception as e:  # noqa: BLE001
             log.warning("send failed: %s", type(e).__name__)
+        try:
+            summary["subscriber_alerts"] = await subs.notify(bot, state, scanner, fresh)
+        except Exception as e:  # noqa: BLE001
+            log.warning("subscriber alerts failed: %s", type(e).__name__)
     summary["alerts_sent"] = sent
     if live:
         text = summary_text(scanner, prog, summary)
@@ -258,12 +271,25 @@ async def start(update: Update, ctx):
         await update.effective_message.reply_text(welcome_text(state, scanner, note), reply_markup=welcome_kb(),
                                                   **HTML)
         return
+    if state.owner is not None and chat.id != state.owner:
+        await subs.on_start(update, ctx, state, scanner)
+        return
     if not await guard(update, ctx):
         return
+    await owner_menu(ctx.bot, state)
     await update.effective_message.reply_text(welcome_text(state, scanner), reply_markup=welcome_kb(), **HTML)
 
 
+def is_owner(update, state) -> bool:
+    chat = update.effective_chat
+    return bool(chat and state.owner is not None and chat.id == state.owner)
+
+
 async def help_cmd(update, ctx):
+    state, scanner = ctx_objs(ctx)
+    if state.owner is not None and not is_owner(update, state):
+        await subs.on_start(update, ctx, state, scanner)
+        return
     if await guard(update, ctx):
         await update.effective_message.reply_text(HELP, **HTML)
 
@@ -280,9 +306,12 @@ async def scan_cmd(update, ctx):
 
 
 async def deals_cmd(update, ctx):
+    state, scanner = ctx_objs(ctx)
+    if state.owner is not None and not is_owner(update, state):
+        await subs.on_deals(update, ctx, state, scanner)
+        return
     if not await guard(update, ctx):
         return
-    state, scanner = ctx_objs(ctx)
     await send_deals(ctx.bot, state, scanner, update.effective_chat.id)
     await tidy_delete(ctx.bot, update.effective_chat.id, update.effective_message.message_id)
 
@@ -373,6 +402,10 @@ async def _set_num(update, ctx, key, label, lo, hi, fmt_fn):
 
 
 async def bank_cmd(update, ctx):
+    state, scanner = ctx_objs(ctx)
+    if state.owner is not None and not is_owner(update, state):
+        await subs.on_bank(update, ctx, state, scanner, ctx.args)
+        return
     await _set_num(update, ctx, "bank", "Bankroll", 100, 100_000_000, fmt.naira)
 
 
@@ -444,6 +477,10 @@ def books_text(state, scanner) -> str:
 
 
 async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if (update.callback_query.data or "").startswith("s:"):
+        st, sc = ctx_objs(ctx)
+        await subs.on_button(update, ctx, st, sc)
+        return
     if not await guard(update, ctx):
         return
     q = update.callback_query
@@ -556,6 +593,10 @@ async def apply_bank(ctx, state, scanner, chat_id, message_id, v: float):
 
 async def on_text(update: Update, ctx):
     """Typed amount after tapping 💰 Set bank. Anything else is ignored."""
+    st, sc = ctx_objs(ctx)
+    if st.owner is not None and not is_owner(update, st):
+        await subs.on_text(update, ctx, st, sc)
+        return
     pending = ctx.application.bot_data.get("await_bank")
     if not pending or not await guard(update, ctx):
         return
@@ -574,10 +615,85 @@ async def on_text(update: Update, ctx):
     await apply_bank(ctx, state, scanner, chat_id, prompt_id, v * mult)
 
 
+async def subs_cmd(update, ctx):
+    if not await guard(update, ctx):
+        return
+    state, _ = ctx_objs(ctx)
+    await update.effective_message.reply_text(subs.subs_text(state), **HTML)
+
+
+async def payinfo_cmd(update, ctx):
+    if not await guard(update, ctx):
+        return
+    state, _ = ctx_objs(ctx)
+    text = (update.effective_message.text or "").partition(" ")[2].strip()
+    if not text:
+        cur = (state.data.get("payinfo") or "").strip()
+        await update.effective_message.reply_text(
+            "Send <code>/payinfo Bank, account number, account name</code>. Subscribers see it when they tap Subscribe."
+            + (f"\n\nNow: {esc(cur)}" if cur else ""), **HTML)
+        return
+    state["payinfo"] = text[:300]
+    await state.save()
+    await update.effective_message.reply_text(f"Payment details saved:\n{esc(state['payinfo'])}", **HTML)
+
+
+async def grant_cmd(update, ctx):
+    if not await guard(update, ctx):
+        return
+    state, _ = ctx_objs(ctx)
+    a = ctx.args or []
+    if not a or not a[0].lstrip("-").isdigit():
+        await update.effective_message.reply_text("Use <code>/grant chat_id [days]</code>. /subs lists ids.", **HTML)
+        return
+    days = _num(a[1]) if len(a) > 1 else subs.PERIOD_DAYS
+    days = days if days and 0 < days <= 366 else subs.PERIOD_DAYS
+    until = await subs.grant(state, int(a[0]), days)
+    await update.effective_message.reply_text(f"Access for <code>{a[0]}</code> until {subs.until_text(until)}.", **HTML)
+    try:
+        await ctx.bot.send_message(int(a[0]), f"<b>You're in.</b> Access until <b>{subs.until_text(until)}</b>. "
+                                              "Tap /deals anytime; new deals arrive here automatically.", **HTML)
+    except Exception as e:  # noqa: BLE001
+        log.warning("grant notify failed: %s", type(e).__name__)
+
+
+async def revoke_cmd(update, ctx):
+    if not await guard(update, ctx):
+        return
+    state, _ = ctx_objs(ctx)
+    a = ctx.args or []
+    s = subs.subs(state).get(a[0]) if a else None
+    if not s:
+        await update.effective_message.reply_text("Use <code>/revoke chat_id</code>. /subs lists ids.", **HTML)
+        return
+    s["until"] = 0
+    s["pending"] = 0
+    await state.save()
+    await update.effective_message.reply_text(f"Access removed for <code>{esc(a[0])}</code>.", **HTML)
+
+
+SUB_COMMANDS = [("start", "Your access and today's deals"), ("deals", "Open deals"),
+                ("bank", "Set your bank: /bank 20000")]
+
+
+async def owner_menu(bot, state):
+    """The app and the full command list only show in the owner's chat."""
+    if state.owner is None:
+        return
+    try:
+        await bot.set_my_commands([BotCommand(c, d) for c, d in COMMANDS], scope=BotCommandScopeChat(state.owner))
+        if app_url():
+            await bot.set_chat_menu_button(chat_id=state.owner,
+                                           menu_button=MenuButtonWebApp("📱 App", WebAppInfo(url=app_url())))
+    except Exception as e:  # noqa: BLE001
+        log.warning("owner menu failed: %s", type(e).__name__)
+
+
 def register(app: Application):
     for name, fn in (("start", start), ("help", help_cmd), ("scan", scan_cmd), ("deals", deals_cmd),
                      ("stake", stake_cmd), ("bank", bank_cmd), ("min", min_cmd), ("cbank", cbank_cmd),
-                     ("crypto", crypto_cmd), ("nft", nft_cmd), ("books", books_cmd)):
+                     ("crypto", crypto_cmd), ("nft", nft_cmd), ("books", books_cmd),
+                     ("subs", subs_cmd), ("payinfo", payinfo_cmd), ("grant", grant_cmd), ("revoke", revoke_cmd)):
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
@@ -585,8 +701,8 @@ def register(app: Application):
 
 async def post_init(app: Application):
     try:
-        await app.bot.set_my_commands([BotCommand(c, d) for c, d in COMMANDS])
-        if app_url():
-            await app.bot.set_chat_menu_button(menu_button=MenuButtonWebApp("📱 App", WebAppInfo(url=app_url())))
+        await app.bot.set_my_commands([BotCommand(c, d) for c, d in SUB_COMMANDS], scope=BotCommandScopeDefault())
+        await app.bot.set_chat_menu_button(menu_button=MenuButtonCommands())
+        await owner_menu(app.bot, app.bot_data["state"])
     except Exception as e:  # noqa: BLE001
         log.warning("set commands failed: %s", type(e).__name__)
