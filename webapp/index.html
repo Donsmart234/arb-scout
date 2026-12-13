@@ -385,21 +385,52 @@ function renderRecap() {
     <div class="kpi"><small>Total staked</small><b class="num">${bets.length ? ngn(staked) : "—"}</b></div>
     <div class="kpi"><small>Pending (min.)</small><b class="num">${open.length ? signed(pending) : "—"}</b></div></div>`;
   if (!bets.length) {
-    $("cards").innerHTML = h + `<div class="empty">${ico("inbox", 30)}<b>No bets recorded</b><div style="font-size:13px;margin-top:4px;color:var(--t3)">Open a deal and tap I staked this.</div></div>`;
+    $("cards").innerHTML = h + slipBtn() + `<div class="empty">${ico("inbox", 30)}<b>No bets recorded</b><div style="font-size:13px;margin-top:4px;color:var(--t3)">Open a deal and tap I staked this, or add your slips.</div></div>`;
+    wireSlips();
     return;
   }
   h += `<div class="sec"><span>${bets.length} bet${bets.length > 1 ? "s" : ""}</span><span>${done.length} settled</span></div>`;
+  h = h.replace('<div class="sec">', slipBtn() + '<div class="sec">');
   h += bets.map(b => {
     const [lab, cls] = betState(b);
     const books = b.legs.map(l => badge(l.book)).join("");
     const res = b.status === "open" ? `<span>Min. profit${["football", "mma", "basketball", "tennis"].includes(b.sport) ? " · auto-settles" : ""}</span><b>${signed(b.worst)}</b>`
-      : `<span>${b.status === "void" ? "Refunded" : "Result · " + esc(b.legs[b.won].pick)}${b.score ? " · " + esc(b.score) : ""}${b.auto ? " · auto" : ""}</span><b class="${b.profit > 0 ? "g" : b.profit < 0 ? "r" : ""}">${signed(b.profit)}</b>`;
+      : `<span>${b.status === "void" ? "Refunded" : (b.won != null && b.legs[b.won] ? "Result · " + esc(b.legs[b.won].pick) : "Result")}${b.score ? " · " + esc(b.score) : ""}${b.auto ? " · auto" : ""}</span><b class="${b.profit > 0 ? "g" : b.profit < 0 ? "r" : ""}">${signed(b.profit)}</b>`;
     return `<div class="bet" data-id="${b.id}"><div class="bt"><b>${esc(noEmoji(b.title))}</b><span class="st ${cls}">${lab}</span></div>
       <div class="bm">${books}<span>${ngn(b.total_ngn)} staked${b.start ? " · " + when(b.start) : ""}</span></div>
       <div class="bp">${res}</div></div>`;
   }).join("");
   $("cards").innerHTML = h;
+  wireSlips();
   $("cards").querySelectorAll(".bet").forEach(el => el.onclick = () => { hap(); openBet(el.dataset.id); });
+}
+function slipBtn() {
+  return `<button class="btn pri staked" id="slipBtn" style="margin:0 0 14px">${ico("check", 16)}Add from slips</button>
+    <input type="file" id="slipIn" accept="image/*" multiple hidden>`;
+}
+function shrink(file) {
+  return new Promise((ok, bad) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      ok({mime: "image/jpeg", data: c.toDataURL("image/jpeg", 0.85).split(",")[1]});
+    };
+    img.onerror = () => bad(new Error("could not open the picture")); img.src = u;
+  });
+}
+function wireSlips() {
+  const b = $("slipBtn"), inp = $("slipIn"); if (!b) return;
+  b.onclick = () => { hap(); inp.click(); };
+  inp.onchange = async () => {
+    const files = [...inp.files].slice(0, 4); if (!files.length) return;
+    b.disabled = true; b.textContent = `Reading ${files.length} slip${files.length > 1 ? "s" : ""}...`;
+    try {
+      const images = await Promise.all(files.map(shrink));
+      S = await api("/api/bets/slips", {images}); render(); hap("ok"); toast(S.added > 1 ? S.added + " bets added to Recap" : "Added to Recap");
+    } catch (e) { toast("Could not read: " + e.message); hap("error"); b.disabled = false; b.textContent = "Add from slips"; }
+  };
 }
 let betId = null;
 function openBet(id) {
