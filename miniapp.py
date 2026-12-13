@@ -17,6 +17,7 @@ import asyncio
 import config
 import fmt
 import results
+import slips
 from progress import ScanLog
 
 RELAY_SH = Path(__file__).resolve().parent / "scripts" / "phone_relay.sh"
@@ -283,6 +284,32 @@ def routes(w: web.Application, state, scanner, run_scan):
         await state.save()
         return web.json_response({"ok": True, "bets": len(bets)})
 
+    async def bet_slips(r):
+        """Owner uploads slip screenshots; Gemini reads them and the bet goes into Recap."""
+        if not owner(r):
+            return web.json_response({"ok": False, "error": "private"}, status=403)
+        try:
+            imgs = (await r.json()).get("images") or []
+            imgs = [(str(i.get("mime") or "image/jpeg"), str(i["data"])) for i in imgs[:4]]
+            assert imgs
+        except Exception:  # noqa: BLE001
+            return web.json_response({"ok": False, "error": "no images"}, status=400)
+        try:
+            got = await slips.read(imgs)
+            if not got:
+                return web.json_response({"ok": False, "error": "no bet slip found in the picture"}, status=422)
+            new = slips.build_bets(got, scanner.fx[0])
+        except Exception as e:  # noqa: BLE001
+            log.warning("slip read failed: %s", e)
+            return web.json_response({"ok": False, "error": str(e)[:120]}, status=422)
+        bets = list(state.data.get("bets") or []) + new
+        state["bets"] = bets
+        await state.save()
+        out = payload()
+        out["added"] = len(new)
+        return web.json_response(out)
+
+    w.router.add_post("/api/bets/slips", bet_slips)
     w.router.add_post("/api/bets/import", bet_import)
     w.router.add_post("/api/bets", bet_add)
     w.router.add_post("/api/bets/settle", bet_settle)
