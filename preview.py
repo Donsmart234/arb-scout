@@ -99,8 +99,9 @@ def _example(state, now: datetime | None = None) -> dict:
         st = _dt(b.get("start"))
         if st is None or now - st < MIN_AGE:
             continue
-        cands.append((b.get("status") == "settled", st, b))
-    for _, _, b in sorted(cands, key=lambda c: (c[0], c[1]), reverse=True):
+        plain = not any(lg.get("boosted") for lg in b.get("legs") or [])   # promo-boosted results aren't typical
+        cands.append((plain, b.get("status") == "settled", st, b))
+    for *_, b in sorted(cands, key=lambda c: (c[0], c[1], c[2]), reverse=True):
         ex = _scale(b)
         if ex:
             return ex
