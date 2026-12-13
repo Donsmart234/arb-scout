@@ -82,6 +82,7 @@ class ReplayHttp:
 class RelayCache:
     def __init__(self, store=None):
         self.data: dict[str, dict] = {}     # source -> {"at": epoch, "calls": [...]}
+        self.errors: dict[str, tuple] = {}  # source -> (epoch, last phone error line)
         self.store = store
         self.loaded = False
 

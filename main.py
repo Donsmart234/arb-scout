@@ -2,6 +2,8 @@
 Webhook mode when PUBLIC_URL / RENDER_EXTERNAL_URL is set, else long polling (local use)."""
 from __future__ import annotations
 
+import time
+
 import asyncio
 import hashlib
 import hmac
@@ -100,7 +102,10 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
                     await scanner.relay.persist(name)
                 except Exception as ex:  # noqa: BLE001
                     log.warning("relay persist failed: %s", type(ex).__name__)
-        log.info("ingest: %s", stored)
+        errs = d.get("errors") if isinstance(d.get("errors"), dict) else {}
+        for name, line in errs.items():
+            scanner.relay.errors[str(name)] = (float(d.get("at") or time.time()), str(line)[:160])
+        log.info("ingest: %s errors: %s", stored, list(errs))
         return web.json_response({"ok": True, "stored": stored})
 
     async def app_scan(progress=None):
