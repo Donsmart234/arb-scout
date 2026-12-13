@@ -1,10 +1,10 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Arb Scout phone relay (Termux on Android).
+# Arbix phone relay (Termux on Android).
 # Your phone is on a Nigerian connection, which Stake, SportyBet and Bet9ja accept. Every 10 minutes this reads
-# Stake, SportyBet, Bet9ja and 1xBet public odds and sends them to your Arb Scout server, so every scan uses fresh prices.
+# Stake, SportyBet, Bet9ja and 1xBet public odds and sends them to your Arbix server, so every scan uses fresh prices.
 # Read-only: no bets, no logins, no wallets. Stop it any time with Ctrl+C or by closing Termux.
 #
-# Install (the full command with your token is in the Arb Scout app, Sources, Phone relay):
+# Install (the full command with your token is in the Arbix app, Sources, Phone relay):
 #   curl -fsSL https://arb-scout.onrender.com/relay.sh | ARB_URL=... ARB_TOKEN=... bash
 # Start again later:  arb-relay
 set -e
@@ -17,7 +17,7 @@ if [ -n "$ARB_TOKEN" ]; then
   umask 077
   printf 'ARB_URL=%s\nARB_TOKEN=%s\n' "${ARB_URL:-https://arb-scout.onrender.com}" "$ARB_TOKEN" > "$CONF"
 fi
-[ -f "$CONF" ] || { echo "Missing token. Copy the setup command from the Arb Scout app (Sources, Phone relay)."; exit 1; }
+[ -f "$CONF" ] || { echo "Missing token. Copy the setup command from the Arbix app (Sources, Phone relay)."; exit 1; }
 . "$CONF"
 
 if ! command -v python >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
@@ -29,7 +29,7 @@ fi
 if [ -d "$DIR/.git" ]; then
   git -C "$DIR" pull -q --ff-only || true
 else
-  say "Downloading Arb Scout relay"
+  say "Downloading Arbix relay"
   git clone -q --depth 1 https://github.com/Donsmart234/arb-scout.git "$DIR"
 fi
 

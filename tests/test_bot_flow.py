@@ -109,7 +109,9 @@ class B:
 def test_welcome_card_and_buttons():
     st, sc = State(), FakeScanner()
     t = bot.welcome_text(st, sc)
-    assert t.startswith("<b>🔭 Arb Scout</b>") and "you place the bets" in t and "Last scan: never" in t
+    assert t.startswith(f"<b>🔭 {config.BRAND}</b>") and "you place the bets" in t and "Last scan: never" in t
+    assert config.BRAND == "Arbix" and "Arb Scout" not in t
+    assert "crypto" not in t.lower() and "Extras" not in t and "NFT" not in t
     rows = bot.welcome_kb().inline_keyboard
     labels = [b.text for r in rows for b in r]
     assert labels == ["🔍 Scan now", "📊 Deals", "💰 Set bank", "📚 Sources"]
@@ -125,14 +127,20 @@ def test_books_status_board_counts():
     sc.other_status = {"OpenSea": {"ok": False, "status": "unavailable: API key required (401)"}}
     t = bot.books_text(st, sc)
     assert t.startswith("<b>📚 Sources</b>")
-    assert "✅ 1 · ⚠️ 2 · ⛔ 1 · ▫️ 11" in t
-    assert "✅ <b>SportyBet</b> · ok: 40 events" in t and "⛔ <b>1xBet</b>" in t and "⚠️ <b>OpenSea</b>" in t
+    assert "✅ 1 · ⚠️ 1 · ⛔ 1 · ▫️ 1" in t
+    assert "✅ <b>SportyBet</b> · ok: 40 events" in t and "⛔ <b>1xBet</b>" in t
+    for word in ("OpenSea", "Crypto", "NFT", "Binance", "crypto"):
+        assert word not in t
 
 
 def test_help_lists_every_command():
     for c, _ in bot.COMMANDS:
         if c not in ("start", "help"):
             assert f"/{c}" in bot.HELP
+    names = [c for c, _ in bot.COMMANDS] + [c for c, _ in bot.SUB_COMMANDS]
+    for gone in ("crypto", "nft", "cbank"):
+        assert gone not in names and f"/{gone}" not in bot.HELP
+    assert "payout" in names and "Arb Scout" not in bot.HELP and config.BRAND in bot.HELP
 
 
 def test_buttons_edit_in_place_with_back():

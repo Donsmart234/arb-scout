@@ -6,6 +6,8 @@ import logging
 import time
 from html import escape as esc
 
+import config
+
 log = logging.getLogger("progress")
 BAR_LEN = 10
 ICONS = {"ok": "✅", "blocked": "⛔", "nodata": "⚠️", "running": "⏳", "pending": "▫️"}
@@ -89,7 +91,7 @@ class Progress:
 class LiveMessage:
     """Edits one message at most every `interval` seconds; the last state is always flushed."""
 
-    def __init__(self, bot, chat_id, message_id, render, interval: float = 1.5):
+    def __init__(self, bot, chat_id, message_id, render, interval: float = 2.0):
         self.bot, self.chat_id, self.message_id = bot, chat_id, message_id
         self.render, self.interval = render, interval
         self.last = 0.0
@@ -149,7 +151,7 @@ class ScanLog(Progress):
         self.lines: list[dict] = []
         self.finished = False
         self.failed = False
-        self.log("sys", f"arbscout scan --sources {len(names)}")
+        self.log("sys", f"{config.BRAND.lower()} scan --sources {len(names)}")
         self.log("sys", "queue: " + ", ".join(names))
 
     def log(self, kind: str, text: str):

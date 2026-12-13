@@ -74,7 +74,7 @@ def test_api_owner_only(monkeypatch):
             sh = await (await c.get("/relay.sh")).text()
             assert "remote_fetch.py --only Stake,SportyBet,Bet9ja,1xBet" in sh and "ARB_TOKEN" in sh
             j = await (await c.post("/api/scan", json={}, headers=hdr)).json()
-            assert j["ok"] and "arbscout scan" in j["lines"][0]["x"]
+            assert j["ok"] and f"{config.BRAND.lower()} scan" in j["lines"][0]["x"]
             for _ in range(100):
                 j = await (await c.get("/api/scan/log?since=0", headers=hdr)).json()
                 if j["finished"]:
@@ -99,3 +99,36 @@ def test_bet_snapshot_and_settle():
     assert settle_bet(b, 1)["profit"] == 2078 and b["status"] == "settled" and b["won"] == 1
     assert settle_bet(b, "void")["profit"] == 0
     assert settle_bet(b, "open")["profit"] is None
+
+
+def test_page_is_branded_and_bookies_only():
+    html = miniapp.page_html()
+    assert "__BRAND" not in html and config.BRAND in html and "Arb Scout" not in html
+    for gone in ('data-f="crypto"', "NFT floor", "P2P spread", "Exchange spread", "Nigerian", "Crypto<"):
+        assert gone not in html
+
+
+def test_preview_endpoint_reveals_no_live_details(monkeypatch):
+    monkeypatch.setattr(config, "TELEGRAM_BOT_TOKEN", TOKEN)
+
+    async def run():
+        st, sc = State(), FakeScanner()
+        st.owner = 42
+        await sc.scan(st)
+        import plays
+        for d in sc.deals:
+            plays.publish(st, d, sc)
+        w = web.Application()
+        miniapp.routes(w, st, sc, None, get_username=lambda: "ArbixBot")
+        c = TestClient(TestServer(w))
+        await c.start_server()
+        try:
+            r = await c.get("/api/preview", headers={"X-Init-Data": sign(7)})
+            return await r.json(), sc
+        finally:
+            await c.close()
+    j, sc = asyncio.run(run())
+    assert j["ok"] and j["example"] and len(j["steps"]) == 3 and j["ref"]["link"].endswith("start=ref_7")
+    assert all(set(x) == {"sport"} for x in j["locked"]) and len(j["locked"]) >= 1
+    live_titles = {d.title for d in sc.deals}
+    assert j["example"]["title"] not in live_titles

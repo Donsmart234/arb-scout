@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import signal
 
 from aiohttp import web
@@ -39,7 +40,8 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
     w = web.Application(client_max_size=16 * 1024 * 1024)   # /ingest carries relay payloads
 
     async def health(_r):
-        return web.json_response({"ok": True, "owner": state.owner is not None,
+        return web.json_response({"ok": True, "brand": config.BRAND, "commit": os.environ.get("RENDER_GIT_COMMIT", "")[:12],
+                                  "owner": state.owner is not None,
                                   "last_scan": scanner.last_scan.get("at"), "scanning": scanner.lock.locked()})
 
     async def scan(r):
@@ -113,7 +115,21 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
             return await scanner.scan(state, progress=progress)
         return await bot.run_and_alert(app.bot, state, scanner, progress=progress)
 
-    miniapp.routes(w, state, scanner, app_scan)
+    def bot_username():
+        if app is None:
+            return ""
+        try:
+            return app.bot.username or ""
+        except Exception:  # noqa: BLE001 - not initialised yet
+            return ""
+
+    async def publish_hook(deal):
+        if app is None:
+            return 0
+        import subs
+        return await subs.on_published(app.bot, state, scanner, deal)
+
+    miniapp.routes(w, state, scanner, app_scan, get_username=bot_username, publish_hook=publish_hook)
     w.router.add_post("/ingest", ingest)
     w.router.add_get("/diag", diag_h)
     w.router.add_get("/health", health)

@@ -9,6 +9,7 @@ The old pinned state message is migrated on first start, then unpinned (and dele
 A local JSON file is used for tests/smoke."""
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import time
@@ -26,7 +27,7 @@ MSG_PREFIX = "arbscout-state-msg:"
 STATE_ID = "arb:state"
 DEFAULTS = {"bank": config.BANK_NGN, "min": config.MIN_MARGIN, "cbank": config.CBANK_USD,
             "crypto": config.CRYPTO_ON, "nft": config.NFT_ON, "sent": {}, "pin_id": None,
-            "list_msg": None, "scan_msg": None, "bets": [], "subs": {}, "payinfo": ""}
+            "list_msg": None, "scan_msg": None, "bets": [], "subs": {}, "payinfo": "", "refs": {}, "plays": {}}
 MAX_SENT = 50
 SENT_TTL = 4 * 86400
 
@@ -49,7 +50,7 @@ def mark_sent(sent: dict, key: str, margin: float, now: float | None = None):
 class State:
     def __init__(self, path: str | None = None, store=None):
         self.owner: int | None = int(config.OWNER_CHAT_ID) if config.OWNER_CHAT_ID.lstrip("-").isdigit() else None
-        self.data = dict(DEFAULTS, sent={})
+        self.data = copy.deepcopy(DEFAULTS)
         self.path = Path(path) if path else None
         self.bot = None
         self.store = store if store is not None else (None if path else Store())
@@ -75,6 +76,14 @@ class State:
         for k in DEFAULTS:
             if k in d and k != "pin_id":
                 self.data[k] = d[k]
+        self.enforce_flags()
+
+    def enforce_flags(self):
+        """Saved state may still say crypto/nft = True from before; the config flags win, so they are never scanned."""
+        if not config.CRYPTO_ON:
+            self.data["crypto"] = False
+        if not config.NFT_ON:
+            self.data["nft"] = False
 
     def load_text(self, text: str) -> bool:
         if not text or not text.startswith(MARKER):

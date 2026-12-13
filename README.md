@@ -1,7 +1,10 @@
-# Arb Scout
+# Arbix (formerly Arb Scout)
 
-Private Telegram bot that scans bookmakers (and, optionally, crypto/NFT markets) for arbitrage and sends
-read-only alerts to its owner. It never places bets, trades, signs anything or holds keys.
+Telegram bot that scans sportsbooks for arbitrage and sends read-only alerts to its owner, who reviews each deal
+and publishes the ones members should see. Crypto/NFT scanning is switched off (sportsbooks only; the old
+modules remain in `markets/`, unused). Brand name comes from the `BRAND` env (default Arbix). Referral rewards:
+`REF_REWARD_NGN` (500), `REF_MIN_WITHDRAW_NGN` (1000), `USD_NGN_RATE` fallback (1500). Optional
+`SET_BOT_PROFILE=1` sets the public bot description at startup. It never places bets, trades, signs anything or holds keys.
 
 ## Commands
 

@@ -1,4 +1,5 @@
-"""One scan: all sports books (concurrently, each book sequential), then crypto/NFT modules if enabled."""
+"""One scan: all sports books (concurrently, each book sequential). The product is sportsbooks only: the crypto/NFT
+modules run only if config.CRYPTO_ON / NFT_ON are switched back on (both off by default)."""
 from __future__ import annotations
 
 import asyncio
@@ -35,7 +36,7 @@ class Scanner:
         for b in self.books:
             if b.name in SOURCES and (b.ok is None or b.ok is False or "via relay" in b.status):
                 out.append(b.name)
-        for k in ("Binance", "Bybit P2P"):
+        for k in (("Binance", "Bybit P2P") if config.CRYPTO_ON else ()):
             st = self.other_status.get(k)
             if st and (not st.get("ok") or "via relay" in st.get("status", "")):
                 out.append(k)
@@ -46,9 +47,9 @@ class Scanner:
 
     def source_names(self, state) -> list[str]:
         names = ["FX rate"] + [b.name for b in self.books]
-        if state["crypto"]:
+        if state["crypto"] and config.CRYPTO_ON:
             names += list(cex.EXCHANGES) + ["Bybit P2P", "Binance P2P"]
-        if state["nft"]:
+        if state["nft"] and config.NFT_ON:
             names += ["Magic Eden"]
         return names
 
@@ -152,7 +153,7 @@ class Scanner:
             finally:
                 await http.close()
             extra = []
-            if state["crypto"]:
+            if state["crypto"] and config.CRYPTO_ON:
                 h = Http(budget=60)
                 try:
                     extra += await cex.scan(h, float(state["cbank"]), config.MIN_CRYPTO_MARGIN, self.other_status,
@@ -163,7 +164,7 @@ class Scanner:
                     log.warning("crypto scan failed: %s", e)
                 finally:
                     await h.close()
-            if state["nft"]:
+            if state["nft"] and config.NFT_ON:
                 h = Http(budget=30)
                 try:
                     extra += await nft.scan(h, config.MIN_NFT_MARGIN, self.other_status, progress=progress)
@@ -173,7 +174,7 @@ class Scanner:
                     await h.close()
             for k in ("Binance", "Bybit P2P"):
                 st = (self.other_status.get(k) or {}).get("status", "")
-                if state["crypto"] and "via relay, " in st:
+                if state["crypto"] and config.CRYPTO_ON and "via relay, " in st:
                     self.relay_used[k] = "via relay, " + st.split("via relay, ", 1)[1]
             self.deals = deals + extra
             for i, d in enumerate(self.deals, 1):

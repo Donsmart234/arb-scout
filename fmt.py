@@ -166,7 +166,7 @@ KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7�
 
 
 def by_start(deals):
-    """Soonest first; deals with no start time (crypto) go last, best margin first among them."""
+    """Soonest first; deals with no start time go last, best margin first among them."""
     far = datetime.max.replace(tzinfo=TZ)
     return sorted(deals, key=lambda d: (getattr(d, "start_utc", None) or far, -d.margin))
 
@@ -188,8 +188,7 @@ def compact_line(i: int, d, bank: float, fx: float) -> list[str]:
                 picks,
                 f"      💰 Profit <b>{esc(signed_naira(sp.worst_profit_ngn))}</b> on {naira(sp.total_ngn)} "
                 f"({d.margin:+.1f}%)"]
-    names = {"cex": "💱 CEX gap", "p2p": "🇳🇬 P2P spread", "nft": "🖼 NFT gap"}
-    return [f"{key} {names.get(d.kind, d.kind)} · <b>{esc(_short_title(d.title))}</b>",
+    return [f"{key} <b>{esc(_short_title(d.title))}</b>",
             f"      💰 Net <b>{d.margin:+.2f}%</b>"]
 
 

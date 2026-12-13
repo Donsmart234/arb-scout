@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from html import escape as esc
 
 from telegram import BotCommand, BotCommandScopeChat, BotCommandScopeDefault, InlineKeyboardButton, MenuButtonCommands, InlineKeyboardMarkup, MenuButtonWebApp, Update, WebAppInfo
@@ -12,6 +13,8 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Cont
 
 import fmt
 import gh
+import plays
+import refs
 import subs
 from progress import LiveMessage, Progress
 from state import mark_sent, should_alert
@@ -19,7 +22,7 @@ from state import mark_sent, should_alert
 log = logging.getLogger("bot")
 
 HELP = (
-    "<b>🔭 Arb Scout · commands</b>\n"
+    f"<b>🔭 {config.BRAND} · commands</b>\n"
     "<i>Alerts only. It never places bets or trades.</i>\n\n"
     "<b>Scan</b>\n"
     "/scan · scan every source now\n"
@@ -28,15 +31,12 @@ HELP = (
     "<b>Money</b>\n"
     "/stake <code>50000 [#]</code> · split an amount across a deal\n"
     "/bank <code>70000</code> · naira bankroll for splits\n"
-    "/min <code>2</code> · minimum sports margin %\n"
-    "/cbank <code>50</code> · crypto bankroll in USD\n\n"
-    "<b>Extras</b>\n"
-    "/crypto <code>on|off</code> · CEX gaps + naira P2P\n"
-    "/nft <code>on|off</code> · NFT floor vs bid (Magic Eden)\n\n"
+    "/min <code>2</code> · minimum sports margin %\n\n"
     "<b>Subscribers</b>\n"
-    "/subs · who's paid, income, approvals\n"
+    "/subs · who's paid, income, approvals, referral balances\n"
     "/payinfo <code>Bank, acct no, name</code> · shown to subscribers\n"
-    "/grant <code>chat_id [days]</code> · /revoke <code>chat_id</code>\n\n"
+    "/grant <code>chat_id [days]</code> · /revoke <code>chat_id</code>\n"
+    "/payout <code>chat_id [amount]</code> · mark a referral payout as sent\n\n"
     "<i>Auto-scans every 6 h: 01:00, 07:00, 13:00, 19:00 WAT.</i>"
 )
 COMMANDS = [("start", "Welcome card and quick actions"),
@@ -46,27 +46,29 @@ COMMANDS = [("start", "Welcome card and quick actions"),
             ("bank", "Set your naira bankroll: /bank 70000"),
             ("min", "Minimum sports margin to alert: /min 2"),
             ("books", "Source status board"),
-            ("crypto", "CEX gaps + naira P2P: on or off"),
-            ("nft", "NFT floor vs bid: on or off"),
-            ("cbank", "Crypto bankroll in USD: /cbank 50"),
-            ("subs", "Subscribers, income, approvals"),
+            ("subs", "Subscribers, income, approvals, referrals"),
             ("payinfo", "Set payment details subscribers see"),
             ("grant", "Give access: /grant chat_id [days]"),
             ("revoke", "Remove access: /revoke chat_id"),
+            ("payout", "Mark a referral payout sent: /payout chat_id [amount]"),
             ("help", "All commands")]
 HTML = dict(parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+# Public bot profile. Set at startup only when SET_BOT_PROFILE=1 (so a manual edit in BotFather isn't overwritten).
+DESCRIPTION = (f"{config.BRAND} spots rare pricing edges in sports markets and sends you a clean, ready-to-use play: "
+               "what to back, where, and how much.\n\n"
+               f"Members only. You stay in full control: {config.BRAND} never places bets or holds your money. "
+               "Like any market, edges carry risk.\n\nTap Start to join.")
+SHORT_DESCRIPTION = "Sharp sports edges, delivered. You stay in control."
 
 
 def welcome_text(state, scanner, owner_note: str = "") -> str:
     ls = scanner.last_scan or {}
-    on = [n for n, k in (("crypto", "crypto"), ("NFT", "nft")) if state[k]]
-    lines = ["<b>🔭 Arb Scout</b>",
-             "<i>Scans Nigerian sportsbooks, Stake boosts, crypto exchanges and P2P for arbitrage. "
+    lines = [f"<b>🔭 {esc(config.BRAND)}</b>",
+             "<i>Scans Nigerian sportsbooks and Stake boosts for arbitrage. "
              "Alerts only: you place the bets.</i>", ""]
     if owner_note:
         lines += [owner_note, ""]
     lines += [f"💰 Bank <code>{fmt.naira(float(state['bank']))}</code> · min margin <code>{float(state['min']):g}%</code>",
-              f"🧩 Extras: {', '.join(on) if on else 'off'} · crypto bank <code>{fmt.usd(float(state['cbank']))}</code>",
               f"🕒 Last scan: {last_scan_when(ls)}" + (f" · {ls.get('deals', 0)} open" if ls else ""),
               "", "<i>Tap below, or /help for every command.</i>"]
     return "\n".join(lines)
@@ -174,9 +176,23 @@ async def edit_or_send(bot, chat_id, message_id, text, markup=None):
     return getattr(msg, "message_id", None)
 
 
+def review_row(state, deal) -> list:
+    st = plays.status(state, deal)
+    if st == "published":
+        return [InlineKeyboardButton("✅ Published to members", callback_data="noop:0")]
+    if st == "skipped":
+        return [InlineKeyboardButton("📣 Publish anyway", callback_data=f"pub:{deal.num}")]
+    return [InlineKeyboardButton("📣 Publish to members", callback_data=f"pub:{deal.num}"),
+            InlineKeyboardButton("⏭ Skip", callback_data=f"skip:{deal.num}")]
+
+
 def deal_view(state, scanner, deal):
     rate, live = scanner.fx
-    return fmt.deal_text(deal, float(state["bank"]), rate, live), with_back(kb(deal, float(state["bank"])))
+    base = kb(deal, float(state["bank"]))
+    rows = [list(r) for r in base.inline_keyboard] if base else []
+    if deal.kind in plays.SPORT_KINDS:
+        rows.append(review_row(state, deal))
+    return fmt.deal_text(deal, float(state["bank"]), rate, live), with_back(InlineKeyboardMarkup(rows) if rows else None)
 
 
 async def send_deal(bot, state, scanner, deal, chat_id=None, message_id=None):
@@ -194,7 +210,7 @@ async def run_and_alert(bot, state, scanner, announce_chat=None, progress=None) 
         asked_relay = await gh.dispatch()   # never from POST /scan (the workflow itself calls that)
     if announce_chat is not None:
         await tidy_delete(bot, announce_chat, state.data.get("scan_msg"))
-        prog = Progress("🔎 Scanning…", scanner.source_names(state))
+        prog = Progress(f"{config.BRAND.upper()} · Scanning books", scanner.source_names(state))
         msg = await bot.send_message(announce_chat, prog.text(), parse_mode=ParseMode.HTML)
         state["scan_msg"] = getattr(msg, "message_id", None)
         live = LiveMessage(bot, announce_chat, msg.message_id, prog.text)
@@ -213,16 +229,12 @@ async def run_and_alert(bot, state, scanner, announce_chat=None, progress=None) 
         try:
             n = len(fresh)
             await send_deal_list(bot, state, scanner, fresh, state.owner,
-                                 title=f"🔔 {n} new deal{'s' if n != 1 else ''}")
+                                 title=f"🔔 {n} new deal{'s' if n != 1 else ''} to review")
             for d in fresh:
                 mark_sent(state["sent"], d.key, d.margin)
             sent = n
         except Exception as e:  # noqa: BLE001
             log.warning("send failed: %s", type(e).__name__)
-        try:
-            summary["subscriber_alerts"] = await subs.notify(bot, state, scanner, fresh)
-        except Exception as e:  # noqa: BLE001
-            log.warning("subscriber alerts failed: %s", type(e).__name__)
     summary["alerts_sent"] = sent
     if live:
         text = summary_text(scanner, prog, summary)
@@ -243,9 +255,9 @@ def summary_text(scanner, prog, summary) -> str:
     kinds = {}
     for d in scanner.deals:
         kinds[d.kind] = kinds.get(d.kind, 0) + 1
-    names = {"sport": "sure-bet deals", "boost": "boost deals", "cex": "CEX gaps", "p2p": "P2P spreads", "nft": "NFT gaps"}
-    icons = {"sport": "🎯", "boost": "🚀", "cex": "💱", "p2p": "🇳🇬", "nft": "🖼"}
-    found = " · ".join(f"{icons[k]} {n} {names[k]}" for k, n in kinds.items()) or "none"
+    names = {"sport": "sure-bet deals", "boost": "boost deals"}
+    icons = {"sport": "🎯", "boost": "🚀"}
+    found = " · ".join(f"{icons[k]} {n} {names[k]}" for k, n in kinds.items() if k in names) or "none"
     best = max(scanner.deals, key=lambda d: d.margin, default=None)
     lines = [f"<b>✅ Scan done</b> · {summary['seconds']:.0f}s",
              f"Checked {summary['events']} matches/markets",
@@ -413,28 +425,13 @@ async def min_cmd(update, ctx):
     await _set_num(update, ctx, "min", "Minimum margin", 0, 50, lambda v: f"{float(v):g}%")
 
 
-async def cbank_cmd(update, ctx):
-    await _set_num(update, ctx, "cbank", "Crypto bankroll", 5, 1_000_000, fmt.usd)
+SPORTS_ONLY = "ℹ️ This bot is sportsbooks only now. /deals shows the open sports deals."
 
 
-async def _toggle(update, ctx, key, label):
-    if not await guard(update, ctx):
-        return
-    state, _ = ctx_objs(ctx)
-    a = (ctx.args[0].lower() if ctx.args else "")
-    if a in ("on", "off"):
-        state[key] = a == "on"
-        await state.save()
-    await update.effective_message.reply_text(
-        f"{'🟢' if state[key] else '⚪️'} {label}: <b>{'on' if state[key] else 'off'}</b>\n<i>/{key} on|off</i>", **HTML)
-
-
-async def crypto_cmd(update, ctx):
-    await _toggle(update, ctx, "crypto", "Crypto scans (CEX gaps + naira P2P)")
-
-
-async def nft_cmd(update, ctx):
-    await _toggle(update, ctx, "nft", "NFT scans")
+async def retired_cmd(update, ctx):
+    """/crypto, /nft and /cbank were removed (sportsbooks only). Old menus may still send them."""
+    if update.effective_message:
+        await update.effective_message.reply_text(SPORTS_ONLY)
 
 
 async def books_cmd(update, ctx):
@@ -455,24 +452,13 @@ def books_text(state, scanner) -> str:
 
     rows.append("<b>⚽ Sportsbooks</b>")
     rows += [row(b.name, b.ok, b.status) for b in scanner.books]
-    for title, icon, keys, on in (("Crypto", "💱", ("Binance", "Bybit", "OKX", "KuCoin", "Gate", "MEXC", "Bybit P2P",
-                                                    "Binance P2P", "P2P spread"), state["crypto"]),
-                                  ("NFT", "🖼", ("Magic Eden", "OpenSea", "Blur"), state["nft"])):
-        rows += ["", f"<b>{icon} {title}</b> · <i>{'on' if on else 'off'}</i>"]
-        for k in keys:
-            st = scanner.other_status.get(k)
-            if st:
-                rows.append(row(k, st["ok"], st["status"]))
-            elif k != "P2P spread":
-                rows.append(row(k, None, "not tried yet"))
     ls = scanner.last_scan
     counts = " · ".join(f"{i} {n}" for i, n in tally.items() if n)
     head = ["<b>📚 Sources</b>", counts or "▫️ nothing tried yet", ""]
     foot = ["", f"🕒 Last scan: {last_scan_when(ls)}",
             (f"<i>{ls['events']} events · {ls['deals']} deals · {ls['sport_requests']} sports requests</i>"
              if ls else "<i>/scan to run the first one.</i>"),
-            f"💰 Bank <code>{fmt.naira(float(state['bank']))}</code> · min <code>{float(state['min']):g}%</code> · "
-            f"crypto <code>{fmt.usd(float(state['cbank']))}</code>"]
+            f"💰 Bank <code>{fmt.naira(float(state['bank']))}</code> · min <code>{float(state['min']):g}%</code>"]
     return "\n".join(head + rows + foot)
 
 
@@ -509,6 +495,23 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await q.answer()
         await send_deal(ctx.bot, state, scanner, deal, q.message.chat_id, q.message.message_id)
         return
+    if kind in ("pub", "skip"):
+        try:
+            if kind == "pub":
+                plays.publish(state, deal, scanner)
+            else:
+                plays.skip(state, deal)
+        except ValueError as e:
+            await q.answer(str(e)[:190], show_alert=True)
+            return
+        await state.save()
+        if kind == "pub":
+            n = await subs.on_published(ctx.bot, state, scanner, deal)
+            await q.answer(f"Published · sent to {n} member{'s' if n != 1 else ''}")
+        else:
+            await q.answer("Skipped")
+        await send_deal(ctx.bot, state, scanner, deal, q.message.chat_id, q.message.message_id)
+        return
     if kind == "split":
         await q.answer()
         amt = float(state["bank"])
@@ -518,7 +521,7 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif kind == "ref":
         await q.answer("Re-checking odds…")
         books = sorted({lg.rec.book for lg in deal.legs})
-        prog = Progress(f"🔄 Refreshing #{deal.num}", ["FX rate"] + books)
+        prog = Progress(f"{config.BRAND.upper()} · Re-checking #{deal.num}", ["FX rate"] + books)
         live = LiveMessage(ctx.bot, q.message.chat_id, q.message.message_id, prog.text)
         await live._edit(prog.text(), reply_markup=None)
         prog.on_change = live.poke
@@ -673,7 +676,50 @@ async def revoke_cmd(update, ctx):
 
 
 SUB_COMMANDS = [("start", "Your access and today's deals"), ("deals", "Open deals"),
-                ("bank", "Set your bank: /bank 20000")]
+                ("bank", "Set your bank: /bank 20000"),
+                ("ref", "Refer & earn: your link and balance"),
+                ("withdraw", "Withdraw your referral balance")]
+
+
+async def ref_cmd(update, ctx):
+    state, scanner = ctx_objs(ctx)
+    await subs.on_ref(update, ctx, state, scanner)
+
+
+async def withdraw_cmd(update, ctx):
+    state, scanner = ctx_objs(ctx)
+    await subs.on_withdraw(update, ctx, state, scanner)
+
+
+async def payout_cmd(update, ctx):
+    """Owner marks a referral payout as sent (paid by hand; the bot never moves money)."""
+    if not await guard(update, ctx):
+        return
+    state, _ = ctx_objs(ctx)
+    a = ctx.args or []
+    if not a or not a[0].lstrip("-").isdigit():
+        await update.effective_message.reply_text(
+            "Use <code>/payout chat_id [amount]</code> after you've sent the money. "
+            "No amount = the full balance. /subs lists balances owed.", **HTML)
+        return
+    amt = _num(a[1]) if len(a) > 1 else None
+    if len(a) > 1 and (amt is None or amt <= 0):
+        await update.effective_message.reply_text("That amount doesn't look right. Try e.g. <code>/payout 12345 1000</code>.",
+                                                  **HTML)
+        return
+    try:
+        paid, bal = refs.payout(state, int(a[0]), amt)
+    except ValueError as e:
+        await update.effective_message.reply_text(f"Not recorded: {esc(str(e))}.", **HTML)
+        return
+    await state.save()
+    await update.effective_message.reply_text(
+        f"Payout of <b>{fmt.naira(paid)}</b> recorded for <code>{esc(a[0])}</code>. Balance left: {fmt.naira(bal)}.", **HTML)
+    try:
+        await ctx.bot.send_message(int(a[0]), f"<b>Referral payout sent.</b> {fmt.naira(paid)} was paid to you. "
+                                              f"Balance now <b>{fmt.naira(bal)}</b>.", **HTML)
+    except Exception as e:  # noqa: BLE001
+        log.warning("payout notify failed: %s", type(e).__name__)
 
 
 async def owner_menu(bot, state):
@@ -691,9 +737,10 @@ async def owner_menu(bot, state):
 
 def register(app: Application):
     for name, fn in (("start", start), ("help", help_cmd), ("scan", scan_cmd), ("deals", deals_cmd),
-                     ("stake", stake_cmd), ("bank", bank_cmd), ("min", min_cmd), ("cbank", cbank_cmd),
-                     ("crypto", crypto_cmd), ("nft", nft_cmd), ("books", books_cmd),
-                     ("subs", subs_cmd), ("payinfo", payinfo_cmd), ("grant", grant_cmd), ("revoke", revoke_cmd)):
+                     ("stake", stake_cmd), ("bank", bank_cmd), ("min", min_cmd),
+                     ("cbank", retired_cmd), ("crypto", retired_cmd), ("nft", retired_cmd), ("books", books_cmd),
+                     ("subs", subs_cmd), ("payinfo", payinfo_cmd), ("grant", grant_cmd), ("revoke", revoke_cmd),
+                     ("payout", payout_cmd), ("ref", ref_cmd), ("withdraw", withdraw_cmd)):
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
@@ -706,3 +753,9 @@ async def post_init(app: Application):
         await owner_menu(app.bot, app.bot_data["state"])
     except Exception as e:  # noqa: BLE001
         log.warning("set commands failed: %s", type(e).__name__)
+    if os.environ.get("SET_BOT_PROFILE", "").strip() == "1":
+        try:
+            await app.bot.set_my_description(description=DESCRIPTION)
+            await app.bot.set_my_short_description(short_description=SHORT_DESCRIPTION)
+        except Exception as e:  # noqa: BLE001
+            log.warning("set description failed: %s", type(e).__name__)

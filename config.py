@@ -31,8 +31,18 @@ STAKE_BOOST_FACTORS = {"mma": _f("STAKE_BOOST_MMA", 1.5), "football": _f("STAKE_
 STAKE_BOOST_MAX_USD = _f("STAKE_BOOST_MAX_USD", 20)   # default: the lower cap seen, so we never over-stake
 # per-sport caps seen on Stake slips (2026-12-12): football boosts $20, UFC boosts $30
 STAKE_BOOST_MAX_BY_SPORT = {"football": _f("STAKE_BOOST_MAX_FOOTBALL", 20), "mma": _f("STAKE_BOOST_MAX_MMA", 30)}
-CRYPTO_ON = os.environ.get("CRYPTO_ON", "1") not in ("0", "false", "off")
-NFT_ON = os.environ.get("NFT_ON", "1") not in ("0", "false", "off")
+# Sportsbooks only: crypto (CEX gaps, naira P2P) and NFT scans are switched off. The modules stay in the repo,
+# unused; set CRYPTO_ON=1 / NFT_ON=1 only to bring them back deliberately.
+CRYPTO_ON = os.environ.get("CRYPTO_ON", "0").strip().lower() in ("1", "true", "on")
+NFT_ON = os.environ.get("NFT_ON", "0").strip().lower() in ("1", "true", "on")
+
+BRAND = (os.environ.get("BRAND", "") or "Arbix").strip()
+
+# Referrals: a reward per friend whose first payment the owner approves. The bot only records balances and
+# withdrawal requests; the owner pays out manually.
+REF_REWARD_NGN = _f("REF_REWARD_NGN", 500)
+REF_MIN_WITHDRAW_NGN = _f("REF_MIN_WITHDRAW_NGN", 1000)
+USD_NGN_RATE = _f("USD_NGN_RATE", 1500)
 
 MIN_START_MIN = 10
 MAX_START_H = 72

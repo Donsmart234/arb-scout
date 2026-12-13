@@ -16,6 +16,7 @@ import asyncio
 
 import config
 import fmt
+import plays
 import results
 import slips
 from progress import ScanLog
@@ -25,6 +26,7 @@ RELAY_SH = Path(__file__).resolve().parent / "scripts" / "phone_relay.sh"
 log = logging.getLogger("miniapp")
 PAGE = Path(__file__).parent / "webapp" / "index.html"
 MAX_AGE = 24 * 3600
+SPORT_KINDS = ("sport", "boost")   # sportsbooks only: crypto/NFT kinds never reach the app
 
 
 def check_init_data(init_data: str, token: str, now: float | None = None) -> dict | None:
@@ -48,6 +50,13 @@ def check_init_data(init_data: str, token: str, now: float | None = None) -> dic
         return None
 
 
+def page_html() -> str:
+    """The app page with the brand filled in (BRAND env, default Arbix)."""
+    from html import escape
+    return PAGE.read_text(encoding="utf-8").replace("__BRAND_LOWER__", escape(config.BRAND.lower())).replace(
+        "__BRAND__", escape(config.BRAND))
+
+
 def deal_json(d, bank: float, fx: float, fx_live: bool) -> dict:
     out = {"num": d.num, "kind": d.kind, "title": d.title, "margin": round(d.margin, 2),
            "start": d.start_utc.isoformat() if d.start_utc else None}
@@ -65,9 +74,6 @@ def deal_json(d, bank: float, fx: float, fx_live: bool) -> dict:
                    "stake": s.stake, "stake_ngn": round(s.stake_ngn), "payout_ngn": round(s.payout_ngn),
                    "capped": s.capped, "url": lg.rec.url, "note": lg.rec.note,
                    "market": lg.rec.market, "outcome": lg.rec.outcome, "line": lg.rec.line} for lg, s in pairs])
-    else:
-        out.update(icon={"cex": "💱", "p2p": "🇳🇬", "nft": "🖼"}.get(d.kind, "•"),
-                   html=fmt.deal_text(d, bank, fx, fx_live))
     return out
 
 
@@ -103,7 +109,7 @@ def settle_bet(bet: dict, result) -> dict:
     return bet
 
 
-def routes(w: web.Application, state, scanner, run_scan):
+def routes(w: web.Application, state, scanner, run_scan, get_username=None, publish_hook=None):
     """run_scan(progress): coroutine running a full scan + alerts with a ScanLog, returns summary dict."""
     cur = {"log": None, "task": None}
 
@@ -115,15 +121,16 @@ def routes(w: web.Application, state, scanner, run_scan):
         fx, live = scanner.fx
         bank = float(state["bank"])
         far = datetime.max.replace(tzinfo=timezone.utc)
-        deals = sorted(scanner.deals, key=lambda d: (d.start_utc or far, -d.margin))
+        deals = sorted((d for d in scanner.deals if d.kind in SPORT_KINDS), key=lambda d: (d.start_utc or far, -d.margin))
         return {"ok": True, "bank": bank, "fx": round(fx, 2), "fx_live": live,
                 "last_scan": scanner.last_scan.get("at"), "scanning": scanner.lock.locked(),
                 "books": [{"name": b.name, "ok": b.ok, "status": b.status, "events": b.events} for b in scanner.books],
-                "deals": [deal_json(d, bank, fx, live) for d in deals],
+                "deals": [dict(deal_json(d, bank, fx, live), review=plays.status(state, d),
+                               fresh=plays.fresh(d, scanner)) for d in deals],
                 "bets": list(state.data.get("bets") or [])}
 
     async def page(_r):
-        return web.FileResponse(PAGE, headers={"Cache-Control": "no-store"})
+        return web.Response(text=page_html(), content_type="text/html", headers={"Cache-Control": "no-store"})
 
     chk = {"at": 0.0}
 
@@ -309,6 +316,59 @@ def routes(w: web.Application, state, scanner, run_scan):
         out["added"] = len(new)
         return web.json_response(out)
 
+    async def preview_h(r):
+        """Non-member 'How it works' view. Any Telegram user; only sports of live plays leave the server."""
+        import preview
+        import refs
+        import subs
+        user = check_init_data(r.headers.get("X-Init-Data", ""), config.TELEGRAM_BOT_TOKEN) or {}
+        uid = user.get("id")
+        uname = ""
+        try:
+            uname = (get_username() if get_username else "") or ""
+        except Exception:  # noqa: BLE001
+            uname = ""
+        return web.json_response({
+            "ok": True, "brand": config.BRAND, "member": bool(uid and subs.active(state, uid)),
+            "steps": [{"title": t, "text": d} for t, d in preview.steps()],
+            "example": preview.example(state), "locked": preview.locked(state, scanner),
+            "price": subs.price(), "bot": uname.lstrip("@"),
+            "ref": {"pitch": refs.pitch(), "link": refs.link(uname, uid) if uid else ""},
+            "pitch": subs.PITCH.format(brand=config.BRAND),
+            "risk": (f"You stay in full control: {config.BRAND} never places bets or holds your money. Like any "
+                     "market, edges carry risk: prices move and a bookmaker can limit an account. "
+                     "Only stake what you can afford.")})
+
+    async def review(r):
+        """Owner publishes a deal to members, or skips it."""
+        if not owner(r):
+            return web.json_response({"ok": False, "error": "private"}, status=403)
+        try:
+            body = await r.json()
+            num, action = int(body.get("num")), str(body.get("action"))
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return web.json_response({"ok": False, "error": "bad request"}, status=400)
+        d = next((x for x in scanner.deals if x.num == num), None)
+        if d is None or action not in ("publish", "skip"):
+            return web.json_response({"ok": False, "error": "deal not found"}, status=404)
+        try:
+            if action == "publish":
+                plays.publish(state, d, scanner)
+            else:
+                plays.skip(state, d)
+        except ValueError as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=409)
+        await state.save()
+        out = payload()
+        if action == "publish" and publish_hook:
+            try:
+                out["sent"] = await publish_hook(d)
+            except Exception as e:  # noqa: BLE001
+                log.warning("publish push failed: %s", type(e).__name__)
+        return web.json_response(out)
+
+    w.router.add_post("/api/review", review)
+    w.router.add_get("/api/preview", preview_h)
     w.router.add_post("/api/bets/slips", bet_slips)
     w.router.add_post("/api/bets/import", bet_import)
     w.router.add_post("/api/bets", bet_add)
