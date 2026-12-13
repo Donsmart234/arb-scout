@@ -267,6 +267,23 @@ def routes(w: web.Application, state, scanner, run_scan):
         await state.save()
         return web.json_response(payload())
 
+    async def bet_import(r):
+        """Admin: add a bet the owner placed outside the app (from her slips). Needs the scan token."""
+        tok = r.headers.get("X-Scan-Token", "")
+        if not config.SCAN_TOKEN or not hmac.compare_digest(tok, config.SCAN_TOKEN):
+            return web.json_response({"ok": False, "error": "unauthorized"}, status=401)
+        try:
+            b = await r.json()
+            assert isinstance(b, dict) and b.get("id") and b.get("legs") and b.get("total_ngn")
+        except Exception:  # noqa: BLE001
+            return web.json_response({"ok": False, "error": "bad bet"}, status=400)
+        bets = [x for x in (state.data.get("bets") or []) if x.get("id") != b["id"]]
+        bets.append(b)
+        state["bets"] = bets
+        await state.save()
+        return web.json_response({"ok": True, "bets": len(bets)})
+
+    w.router.add_post("/api/bets/import", bet_import)
     w.router.add_post("/api/bets", bet_add)
     w.router.add_post("/api/bets/settle", bet_settle)
     w.router.add_post("/api/clear", clear)
