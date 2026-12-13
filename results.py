@@ -1,6 +1,6 @@
 """Auto-settle recorded bets from ESPN's public scoreboards (no key needed).
 
-Covers football (every league ESPN lists), UFC and NBA. Anything it cannot find stays open for a manual tap.
+Covers football (every league ESPN lists), UFC, NBA and ATP/WTA tour tennis (match winner only). Anything it cannot find stays open for a manual tap.
 """
 from __future__ import annotations
 
@@ -14,8 +14,9 @@ from matching import name_sim
 
 log = logging.getLogger("results")
 BASE = "https://site.api.espn.com/apis/site/v2/sports/"
-PATHS = {"football": ["soccer/all"], "mma": ["mma/ufc"], "basketball": ["basketball/nba"]}
-DONE_AFTER = {"football": 2.25, "mma": 6.0, "basketball": 3.0}   # hours after start before we look
+PATHS = {"football": ["soccer/all"], "mma": ["mma/ufc"], "basketball": ["basketball/nba"],
+         "tennis": ["tennis/atp", "tennis/wta"]}
+DONE_AFTER = {"football": 2.25, "mma": 6.0, "basketball": 3.0, "tennis": 3.0}   # hours after start before we look
 MATCH = 0.82
 
 
@@ -30,7 +31,10 @@ def parse(sport: str, data: dict) -> list[dict]:
     """Flatten a scoreboard into finished matches: home, away, scores, winner side, start."""
     out = []
     for ev in data.get("events") or []:
-        for c in ev.get("competitions") or []:
+        comps = list(ev.get("competitions") or [])
+        for g in ev.get("groupings") or []:      # tennis: one event per tournament, matches inside groupings
+            comps += g.get("competitions") or []
+        for c in comps:
             st = (c.get("status") or ev.get("status") or {}).get("type") or {}
             if not st.get("completed"):
                 continue
@@ -172,6 +176,9 @@ async def settle_open(bets: list[dict], settle, now: datetime | None = None) -> 
         settle(b, o)
         b["auto"] = True
         r, sw = hit
-        b["score"] = f"{r['as']}-{r['hs']}" if sw else f"{r['hs']}-{r['as']}" if r["hs"] is not None else ""
+        if r["hs"] is None or r["as"] is None:
+            b["score"] = ""
+        else:
+            b["score"] = f"{r['as']}-{r['hs']}" if sw else f"{r['hs']}-{r['as']}"
         n += 1
     return n

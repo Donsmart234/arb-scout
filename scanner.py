@@ -62,7 +62,7 @@ class Scanner:
             if not got:
                 a = self.relay.age(b.name)
                 if a is not None:
-                    raise Blocked(f"relay data {age_text(a)} old, too stale to trust") from None
+                    raise Blocked(f"relay data {age_text(a)}, too stale to trust") from None
                 raise
             rh, age = got
             try:
