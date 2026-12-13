@@ -197,6 +197,24 @@ svg{display:block}
 .opt span{flex:1}.opt em{font-style:normal;font-family:var(--mono);font-size:12.5px;color:var(--gn2)}
 .staked{margin-top:16px}
 .staked.done{opacity:.6;pointer-events:none}
+.pl{background:linear-gradient(160deg,var(--s2),var(--s1));border:1px solid var(--ln2);border-radius:16px;padding:16px;margin-bottom:14px}
+.pl small{display:block;color:var(--t3);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.pl .big{font-family:var(--mono);font-size:30px;font-weight:700;letter-spacing:-.5px;margin:4px 0 2px}
+.pl .big.g{color:var(--gn2)}.pl .big.r{color:#f87171}
+.pl .sub{color:var(--t2);font-size:12.5px}
+.pl .wl{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--s3);margin:12px 0}
+.pl .wl i{display:block;height:100%}
+.pl .g4{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.pl .g4 b{display:block;font-family:var(--mono);font-size:15px;margin-top:2px}
+.pl .g4 b.g{color:var(--gn2)}.pl .g4 b.r{color:#f87171}
+.bet .lg{display:grid;grid-template-columns:1fr auto auto auto;gap:4px 10px;margin-top:10px;font-size:12px;color:var(--t2);align-items:center}
+.bet .lg .h{color:var(--t3);font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.bet .lg .n{font-family:var(--mono);text-align:right}
+.bet .lg .w{color:var(--gn2)}.bet .lg .x{color:var(--t3);text-decoration:line-through}
+.bet .pls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--ln)}
+.bet .pls small{display:block;color:var(--t3);font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.bet .pls b{font-family:var(--mono);font-size:13.5px}
+.bet .pls b.g{color:var(--gn2)}.bet .pls b.r{color:#f87171}
 </style>
 </head>
 <body>
@@ -372,33 +390,62 @@ function betState(b) {
   if (b.status === "settled") return b.profit >= 0 ? ["Won", "won"] : ["Lost", "lost"];
   return ["Open", "open"];
 }
+function legStake(l) { return l.stake_ngn != null ? l.stake_ngn : 0; }
+function betPL(b) {
+  const staked = b.total_ngn || 0;
+  if (b.status === "void") return {staked, ret: staked, net: 0, roi: 0};
+  if (b.status === "settled") { const net = b.profit || 0; return {staked, ret: staked + net, net, roi: staked ? net / staked * 100 : 0}; }
+  return {staked, ret: null, net: null, roi: null};
+}
+const cls = x => x > 0 ? "g" : x < 0 ? "r" : "";
+const pct = x => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(1) + "%";
 function renderRecap() {
   const bets = S.bets || [], done = bets.filter(b => b.status !== "open"), open = bets.filter(b => b.status === "open");
+  const won = bets.filter(b => b.status === "settled" && b.profit >= 0).length, lost = bets.filter(b => b.status === "settled" && b.profit < 0).length;
+  const voids = bets.filter(b => b.status === "void").length;
   const profit = done.reduce((a, b) => a + (b.profit || 0), 0);
   const staked = bets.reduce((a, b) => a + b.total_ngn, 0);
   const doneStaked = done.reduce((a, b) => a + b.total_ngn, 0);
+  const returned = doneStaked + profit;
   const pending = open.reduce((a, b) => a + b.worst, 0);
   const roi = doneStaked ? profit / doneStaked * 100 : 0;
-  let h = `<div class="rk">
-    <div class="kpi"><small>Profit (settled)</small><b class="num ${profit > 0 ? "g" : profit < 0 ? "r" : ""}">${done.length ? signed(profit) : "—"}</b></div>
-    <div class="kpi"><small>ROI</small><b class="num ${roi > 0 ? "g" : roi < 0 ? "r" : ""}">${done.length ? (roi >= 0 ? "+" : "") + roi.toFixed(1) + "%" : "—"}</b></div>
-    <div class="kpi"><small>Total staked</small><b class="num">${bets.length ? ngn(staked) : "—"}</b></div>
-    <div class="kpi"><small>Pending (min.)</small><b class="num">${open.length ? signed(pending) : "—"}</b></div></div>`;
+  const nets = done.filter(b => b.status === "settled").map(b => b.profit || 0);
+  const best = nets.length ? Math.max(...nets) : null, worst = nets.length ? Math.min(...nets) : null;
+  const tot = won + lost + voids + open.length || 1;
+  let h = `<div class="pl"><small>Overall P/L</small>
+    <div class="big ${cls(profit)}">${done.length ? signed(profit) : "₦0"}</div>
+    <div class="sub">${done.length ? pct(roi) + " on " + ngn(doneStaked) + " settled" : "No settled bets yet"} · ${won} won · ${lost} lost${voids ? " · " + voids + " void" : ""} · ${open.length} open</div>
+    <div class="wl"><i style="width:${won / tot * 100}%;background:var(--gn)"></i><i style="width:${lost / tot * 100}%;background:var(--rd)"></i><i style="width:${voids / tot * 100}%;background:var(--t3)"></i><i style="width:${open.length / tot * 100}%;background:var(--ac)"></i></div>
+    <div class="g4">
+      <div><small>Total staked</small><b>${bets.length ? ngn(staked) : "—"}</b></div>
+      <div><small>Returned</small><b>${done.length ? ngn(returned) : "—"}</b></div>
+      <div><small>Best trade</small><b class="${cls(best || 0)}">${best != null ? signed(best) : "—"}</b></div>
+      <div><small>Worst trade</small><b class="${cls(worst || 0)}">${worst != null ? signed(worst) : "—"}</b></div>
+      <div><small>Win rate</small><b>${won + lost ? Math.round(won / (won + lost) * 100) + "%" : "—"}</b></div>
+      <div><small>Pending (min.)</small><b class="${cls(pending)}">${open.length ? signed(pending) : "—"}</b></div>
+    </div></div>`;
   if (!bets.length) {
     $("cards").innerHTML = h + slipBtn() + `<div class="empty">${ico("inbox", 30)}<b>No bets recorded</b><div style="font-size:13px;margin-top:4px;color:var(--t3)">Open a deal and tap I staked this, or add your slips.</div></div>`;
     wireSlips();
     return;
   }
-  h += `<div class="sec"><span>${bets.length} bet${bets.length > 1 ? "s" : ""}</span><span>${done.length} settled</span></div>`;
-  h = h.replace('<div class="sec">', slipBtn() + '<div class="sec">');
+  h += slipBtn() + `<div class="sec"><span>${bets.length} bet${bets.length > 1 ? "s" : ""}</span><span>${done.length} settled</span></div>`;
   h += bets.map(b => {
-    const [lab, cls] = betState(b);
+    const [lab, sc] = betState(b), p = betPL(b);
     const books = b.legs.map(l => badge(l.book)).join("");
-    const res = b.status === "open" ? `<span>Min. profit${["football", "mma", "basketball", "tennis"].includes(b.sport) ? " · auto-settles" : ""}</span><b>${signed(b.worst)}</b>`
-      : `<span>${b.status === "void" ? "Refunded" : (b.won != null && b.legs[b.won] ? "Result · " + esc(b.legs[b.won].pick) : "Result")}${b.score ? " · " + esc(b.score) : ""}${b.auto ? " · auto" : ""}</span><b class="${b.profit > 0 ? "g" : b.profit < 0 ? "r" : ""}">${signed(b.profit)}</b>`;
-    return `<div class="bet" data-id="${b.id}"><div class="bt"><b>${esc(noEmoji(b.title))}</b><span class="st ${cls}">${lab}</span></div>
-      <div class="bm">${books}<span>${ngn(b.total_ngn)} staked${b.start ? " · " + when(b.start) : ""}</span></div>
-      <div class="bp">${res}</div></div>`;
+    const rows = b.legs.map((l, i) => {
+      const st = b.status === "settled" && b.won != null ? (i === b.won ? "w" : "x") : "";
+      return `<span class="${st === "w" ? "w" : ""}">${esc(l.pick)} · ${esc(l.book)}</span><span class="n">${(+l.odds).toFixed(2)}</span><span class="n">${ngn(legStake(l))}</span><span class="n ${st}">${ngn(l.payout_ngn || 0)}</span>`;
+    }).join("");
+    const note = b.status === "open" ? `Min. profit${["football", "mma", "basketball", "tennis"].includes(b.sport) ? " · auto-settles" : ""}`
+      : b.status === "void" ? "Refunded" : (b.won != null && b.legs[b.won] ? "Result · " + esc(b.legs[b.won].pick) : "Result") + (b.score ? " · " + esc(b.score) : "") + (b.auto ? " · auto" : "");
+    const pls = b.status === "open"
+      ? `<div><small>Staked</small><b>${ngn(p.staked)}</b></div><div><small>Min. P/L</small><b class="${cls(b.worst)}">${signed(b.worst)}</b></div><div><small>Max. P/L</small><b class="${cls(b.best || 0)}">${b.best != null ? signed(b.best) : "—"}</b></div>`
+      : `<div><small>Staked</small><b>${ngn(p.staked)}</b></div><div><small>Returned</small><b>${ngn(p.ret)}</b></div><div><small>P/L</small><b class="${cls(p.net)}">${signed(p.net)} <span style="font-size:11px">${pct(p.roi)}</span></b></div>`;
+    return `<div class="bet" data-id="${b.id}"><div class="bt"><b>${esc(noEmoji(b.title))}</b><span class="st ${sc}">${lab}</span></div>
+      <div class="bm">${books}<span>${note}${b.start ? " · " + when(b.start) : ""}</span></div>
+      <div class="lg"><span class="h">Leg</span><span class="h n">Odds</span><span class="h n">Stake</span><span class="h n">Pays</span>${rows}</div>
+      <div class="pls">${pls}</div></div>`;
   }).join("");
   $("cards").innerHTML = h;
   wireSlips();
