@@ -72,9 +72,14 @@ def home_view(state, scanner, chat_id):
                 f"Open deals now: <b>{n}</b>\n\n" + RISK)
         return text, KB([[B("Deals", callback_data="s:deals"), B("Set my bank", callback_data="s:bank")]])
     pend = s.get("pending") and time.time() - s["pending"] < 3 * 86400
+    live = visible(state, scanner)
+    teaser = (f"<b>{len(live)} deal{'s' if len(live) != 1 else ''} live now · best {max(d.margin for d in live):+.1f}%</b>\n"
+              "<i>Locked. Subscribe to see the match, bookies and exact stakes.</i>\n" if live else
+              "<i>No deals live this minute. New ones are sent to subscribers the moment they appear.</i>\n")
     text = ("<b>Arb Scout</b>\n<i>Sure-bet deals from Nigerian bookies: bet every outcome on different sites "
             "so the profit is locked whoever wins. Each deal shows the % return and exactly how much to stake on "
             "each site for your bank.</i>\n\n"
+            + teaser + "\n"
             f"Access: <b>{price()}</b>\n"
             + ("\n<b>Payment sent, waiting for approval.</b> You'll get a message here once it's approved.\n" if pend else "")
             + "\n" + RISK)
@@ -306,8 +311,21 @@ async def notify(bot, state, scanner, fresh) -> int:
         return 0
     rate, _ = scanner.fx
     sent = 0
+    now = time.time()
+    best = max(d.margin for d in deals)
     for sid, s in list(subs(state).items()):
         if not active(state, sid):
+            if now - float(s.get("teased") or 0) < 86400:     # at most one locked teaser a day
+                continue
+            s["teased"] = now
+            n = len(deals)
+            try:
+                await bot.send_message(int(sid), f"<b>{n} new deal{'s' if n != 1 else ''} just went live · best "
+                                                 f"{best:+.1f}%</b>\n<i>Locked. Subscribe to see the match, bookies "
+                                                 "and exact stakes.</i>",
+                                       reply_markup=KB([[B(f"Subscribe · {price()}", callback_data="s:sub")]]), **HTML)
+            except Exception as e:  # noqa: BLE001
+                log.warning("teaser failed: %s", type(e).__name__)
             continue
         n = len(deals)
         text = fmt.deals_list(fmt.by_start(deals)[:10], float(s.get("bank") or DEFAULT_BANK), rate,
