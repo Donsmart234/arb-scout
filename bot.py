@@ -15,6 +15,8 @@ import fmt
 import gh
 import plays
 import refs
+import admin
+import pay
 import subs
 from progress import LiveMessage, Progress
 from state import mark_sent, should_alert
@@ -34,9 +36,12 @@ HELP = (
     "/min <code>2</code> · minimum sports margin %\n\n"
     "<b>Subscribers</b>\n"
     "/subs · who's paid, income, approvals, referral balances\n"
-    "/payinfo <code>Bank, acct no, name</code> · shown to subscribers\n"
+    "/payinfo <code>0x…</code> · your USDT BEP20 address members pay to\n"
+    "/price <code>2weeks|monthly usdt</code> · /promo <code>monthly usdt</code> or <code>off</code>\n"
+    "/loyalty <code>usdt|on|off</code> · /assign <code>payment_id user_id [plan]</code>\n"
     "/grant <code>chat_id [days]</code> · /revoke <code>chat_id</code>\n"
-    "/payout <code>chat_id [amount]</code> · mark a referral payout as sent\n\n"
+    "/payout <code>chat_id [amount]</code> · mark a referral payout as sent\n"
+    "/admin · admin panel · /stats · members, revenue, results\n\n"
     "<i>Auto-scans every 6 h: 01:00, 07:00, 13:00, 19:00 WAT.</i>"
 )
 COMMANDS = [("start", "Welcome card and quick actions"),
@@ -47,7 +52,12 @@ COMMANDS = [("start", "Welcome card and quick actions"),
             ("min", "Minimum sports margin to alert: /min 2"),
             ("books", "Source status board"),
             ("subs", "Subscribers, income, approvals, referrals"),
-            ("payinfo", "Set payment details subscribers see"),
+            ("admin", "Admin panel"),
+            ("payinfo", "USDT BEP20 address: /payinfo 0x…"),
+            ("price", "Plan price: /price 2weeks 6.99"),
+            ("promo", "Promo price: /promo monthly 12.99 or off"),
+            ("loyalty", "Loyalty discount: /loyalty 1 | on | off"),
+            ("assign", "Assign a payment: /assign id user_id [plan]"),
             ("grant", "Give access: /grant chat_id [days]"),
             ("revoke", "Remove access: /revoke chat_id"),
             ("payout", "Mark a referral payout sent: /payout chat_id [amount]"),
@@ -87,7 +97,8 @@ def welcome_kb() -> InlineKeyboardMarkup:
         [InlineKeyboardButton("🔍 Scan now", callback_data="go:scan"),
          InlineKeyboardButton("📊 Deals", callback_data="go:deals")],
         [InlineKeyboardButton("💰 Set bank", callback_data="go:bank"),
-         InlineKeyboardButton("📚 Sources", callback_data="go:books")]])
+         InlineKeyboardButton("📚 Sources", callback_data="go:books")],
+        [InlineKeyboardButton("Admin", callback_data="a:home")]])
 
 
 def last_scan_when(ls: dict) -> str:
@@ -462,7 +473,21 @@ def books_text(state, scanner) -> str:
     return "\n".join(head + rows + foot)
 
 
+async def admin_show(bot, chat_id, message_id, text, markup):
+    await edit_or_send(bot, chat_id, message_id, text, markup)
+
+
 async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if (update.callback_query.data or "").startswith("a:"):
+        st, sc = ctx_objs(ctx)
+
+        async def show(chat_id, mid, text, markup):
+            await admin_show(ctx.bot, chat_id, mid, text, markup)
+
+        async def scan(chat_id):
+            await run_and_alert(ctx.bot, st, sc, announce_chat=chat_id)
+        await admin.on_button(update, ctx, st, sc, show, scan)
+        return
     if (update.callback_query.data or "").startswith("s:"):
         st, sc = ctx_objs(ctx)
         await subs.on_button(update, ctx, st, sc)
@@ -600,6 +625,11 @@ async def on_text(update: Update, ctx):
     if st.owner is not None and not is_owner(update, st):
         await subs.on_text(update, ctx, st, sc)
         return
+    if is_owner(update, st):
+        async def show(chat_id, mid, text, markup):
+            await admin_show(ctx.bot, chat_id, mid, text, markup)
+        if await admin.on_text(update, ctx, st, sc, show):
+            return
     pending = ctx.application.bot_data.get("await_bank")
     if not pending or not await guard(update, ctx):
         return
@@ -626,19 +656,130 @@ async def subs_cmd(update, ctx):
 
 
 async def payinfo_cmd(update, ctx):
+    """/payinfo 0x<40 hex>: the USDT (BEP20) address members pay to."""
     if not await guard(update, ctx):
         return
     state, _ = ctx_objs(ctx)
     text = (update.effective_message.text or "").partition(" ")[2].strip()
     if not text:
-        cur = (state.data.get("payinfo") or "").strip()
+        cur = pay.address(state)
         await update.effective_message.reply_text(
-            "Send <code>/payinfo Bank, account number, account name</code>. Subscribers see it when they tap Subscribe."
-            + (f"\n\nNow: {esc(cur)}" if cur else ""), **HTML)
+            "Send <code>/payinfo 0xYourUSDTaddress</code> (BEP20 / BNB Smart Chain, 0x + 40 hex characters). "
+            "Members pay USDT there."
+            + (f"\n\nNow: <code>{cur}</code>" if cur else "\n\nNot set yet."), **HTML)
         return
-    state["payinfo"] = text[:300]
+    a = pay.valid_address(text)
+    if not a:
+        await update.effective_message.reply_text(
+            "That isn't a valid BEP20 address. It must start with 0x followed by 40 hex characters.", **HTML)
+        return
+    state["pay_addr"] = a
     await state.save()
-    await update.effective_message.reply_text(f"Payment details saved:\n{esc(state['payinfo'])}", **HTML)
+    await update.effective_message.reply_text(f"Payment address saved:\n<code>{a}</code>\nMembers now pay USDT "
+                                              "(BEP20) to it; payments are matched automatically.", **HTML)
+
+
+async def price_cmd(update, ctx):
+    if not await guard(update, ctx):
+        return
+    state, _ = ctx_objs(ctx)
+    a = ctx.args or []
+    try:
+        if len(a) != 2:
+            raise ValueError("use /price 2weeks 6.99 or /price monthly 28")
+        pay.set_price(state, a[0].lower(), float(a[1]))
+    except ValueError as e:
+        await update.effective_message.reply_text(f"{esc(str(e))}\n\n" + plans_text(state), **HTML)
+        return
+    await state.save()
+    await update.effective_message.reply_text("Saved.\n\n" + plans_text(state), **HTML)
+
+
+async def promo_cmd(update, ctx):
+    if not await guard(update, ctx):
+        return
+    state, _ = ctx_objs(ctx)
+    a = [x.lower() for x in (ctx.args or [])]
+    try:
+        if a == ["off"]:
+            for k in pay.PLAN_ORDER:
+                pay.set_promo(state, k, None)
+        elif len(a) == 2 and a[1] == "off":
+            pay.set_promo(state, a[0], None)
+        elif len(a) == 2:
+            pay.set_promo(state, a[0], float(a[1]))
+        else:
+            raise ValueError("use /promo monthly 12.99, /promo monthly off or /promo off")
+    except ValueError as e:
+        await update.effective_message.reply_text(f"{esc(str(e))}\n\n" + plans_text(state), **HTML)
+        return
+    await state.save()
+    await update.effective_message.reply_text("Saved.\n\n" + plans_text(state), **HTML)
+
+
+async def loyalty_cmd(update, ctx):
+    if not await guard(update, ctx):
+        return
+    state, _ = ctx_objs(ctx)
+    a = [x.lower() for x in (ctx.args or [])]
+    ly = pay.loyalty(state)
+    if a and a[0] in ("on", "off"):
+        ly["on"] = a[0] == "on"
+    elif a:
+        v = _num(a[0])
+        if v is None or not 0 <= v <= 100:
+            await update.effective_message.reply_text("Use /loyalty 1, /loyalty on or /loyalty off.")
+            return
+        ly.update(off=v, on=v > 0)
+    state.data["loyalty"] = ly
+    await state.save()
+    await update.effective_message.reply_text(plans_text(state), **HTML)
+
+
+def plans_text(state) -> str:
+    ly = pay.loyalty(state)
+    return ("<b>Plans</b>\n" + "\n".join(f"• {pay.plan_label(state, k)}" for k in pay.PLAN_ORDER)
+            + "\nLoyalty: " + (f"{pay.usdt(ly['off'])} USDT off after {ly['after']} paid periods in a row" if ly["on"] else "off"))
+
+
+async def assign_cmd(update, ctx):
+    if not await guard(update, ctx):
+        return
+    state, _ = ctx_objs(ctx)
+    a = ctx.args or []
+    if len(a) < 2 or not a[1].lstrip("-").isdigit():
+        unm = pay.p(state)["unm"]
+        await update.effective_message.reply_text(
+            "Use <code>/assign payment_id user_id [2weeks|monthly]</code>.\n"
+            + ("\n".join(f"• <code>{k}</code> · {v['amount']} USDT" for k, v in unm.items()) or "No unmatched payments."),
+            **HTML)
+        return
+    try:
+        until = await subs.assign(ctx.bot, state, a[0], int(a[1]), a[2].lower() if len(a) > 2 else None)
+    except ValueError as e:
+        await update.effective_message.reply_text(f"Not assigned: {esc(str(e))}.")
+        return
+    await update.effective_message.reply_text(f"Assigned. Access until {subs.until_text(until)}.")
+
+
+async def admin_cmd(update, ctx):
+    if not await guard(update, ctx):
+        return
+    state, scanner = ctx_objs(ctx)
+    text, markup = admin.home_view(state, scanner)
+    await update.effective_message.reply_text(text, reply_markup=markup, **HTML)
+
+
+async def stats_cmd(update, ctx):
+    state, scanner = ctx_objs(ctx)
+    if is_owner(update, state):
+        text, markup = admin.stats_view(state)
+        await update.effective_message.reply_text(text, reply_markup=markup, **HTML)
+        return
+    import members
+    if not subs.active(state, update.effective_chat.id) and not subs.rec(state, update.effective_chat.id).get("placed"):
+        return await subs.on_start(update, ctx, state, scanner)
+    await update.effective_message.reply_text(members.stats_text(state, update.effective_chat.id), **HTML)
 
 
 async def grant_cmd(update, ctx):
@@ -677,6 +818,7 @@ async def revoke_cmd(update, ctx):
 
 SUB_COMMANDS = [("start", "Your access and today's deals"), ("deals", "Open deals"),
                 ("bank", "Set your bank: /bank 20000"),
+                ("stats", "Your results: staked, profit, ROI"),
                 ("ref", "Refer & earn: your link and balance"),
                 ("withdraw", "Withdraw your referral balance")]
 
@@ -740,7 +882,9 @@ def register(app: Application):
                      ("stake", stake_cmd), ("bank", bank_cmd), ("min", min_cmd),
                      ("cbank", retired_cmd), ("crypto", retired_cmd), ("nft", retired_cmd), ("books", books_cmd),
                      ("subs", subs_cmd), ("payinfo", payinfo_cmd), ("grant", grant_cmd), ("revoke", revoke_cmd),
-                     ("payout", payout_cmd), ("ref", ref_cmd), ("withdraw", withdraw_cmd)):
+                     ("payout", payout_cmd), ("ref", ref_cmd), ("withdraw", withdraw_cmd), ("price", price_cmd),
+                     ("promo", promo_cmd), ("loyalty", loyalty_cmd), ("assign", assign_cmd), ("admin", admin_cmd),
+                     ("stats", stats_cmd)):
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))

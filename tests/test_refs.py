@@ -49,10 +49,11 @@ async def approve(b, st, sc, chat_id):
 
 
 def test_link_uses_runtime_username_and_no_hardcoded_handle():
-    assert refs.link("@ArbixBot", 7) == "https://t.me/ArbixBot?start=ref_7"
-    assert refs.link("", 7) == ""
-    text, kb = subs.ref_view(State(), 7, "SomeBot")
-    assert "https://t.me/SomeBot?start=ref_7" in text
+    assert refs.link("@ArbixBot", "K7Q4MZ2X") == "https://t.me/ArbixBot?start=ref_K7Q4MZ2X"
+    assert refs.link("", "K7Q4MZ2X") == ""
+    st = State()
+    text, kb = subs.ref_view(st, 7, "SomeBot")
+    assert f"https://t.me/SomeBot?start=ref_{refs.code_for(st, 7)}" in text and "ref_7" not in text
     assert f"Earn ₦{config.REF_REWARD_NGN:,.0f} for every friend who subscribes." in text
     assert "guarantee" not in text.lower()
 
@@ -154,7 +155,7 @@ def withdraw_flow(b, st, sc, chat_id, method, details_text, network=None):
 
 def test_withdraw_naira_request_mark_paid():
     b, st, sc = setup()
-    subs.rec(st, 5)
+    subs.rec(st, 5)["until"] = __import__("time").time() + 86400      # withdrawals need an active membership
     refs.acct(st, 5)["earned"] = 1500
     withdraw_flow(b, st, sc, 5, "ngn", "Opay, 0123456789, Ada Obi")
     req = refs.pending(st, 5)
@@ -172,7 +173,7 @@ def test_withdraw_naira_request_mark_paid():
 def test_withdraw_usdt_amount_reject_keeps_balance(monkeypatch):
     monkeypatch.setitem(fx._cache, "rate", 1500.0)
     b, st, sc = setup()
-    subs.rec(st, 6)
+    subs.rec(st, 6)["until"] = __import__("time").time() + 86400
     refs.acct(st, 6)["earned"] = 3000
     withdraw_flow(b, st, sc, 6, "usd", "TXYZabcdefghijkmnopqrstuvwxyz12345", network="TRC20")
     req = refs.pending(st, 6)

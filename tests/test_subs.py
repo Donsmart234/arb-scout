@@ -35,14 +35,16 @@ def test_subscribe_approve_then_alerts_only_sports():
     async def run():
         b, st, sc = FakeBot(), State(), FakeScanner()
         st.owner = 42
-        st["payinfo"] = "Opay 0123456789 Ada"
+        st["pay_addr"] = "0x" + "ab" * 20
         c = ctx(b, st, sc)
         await subs.on_button(upd(Q("s:sub", 7, b), 7), c, st, sc)
-        assert "Opay 0123456789" in b.edits[-1]
+        assert "0xabab" not in b.edits[-1] and "BEP20" in b.edits[-1] and "₦" not in b.edits[-1]
+        await subs.on_button(upd(Q("s:plan:2weeks", 7, b), 7), c, st, sc)
+        assert "0x" + "ab" * 20 in b.edits[-1] and "6.99" in b.edits[-1] and "other network" in b.edits[-1]
         await subs.on_button(upd(Q("s:det:1", 7, b), 7), c, st, sc)   # not active yet -> pitch
         assert "Subscribe" in b.edits[-1] or "Access" in b.edits[-1]
-        await subs.on_button(upd(Q("s:paid", 7, b), 7), c, st, sc)
-        assert any("New payment to confirm" in t for t in b.sent)
+        await subs.handle_hash(b, st, 7, "0x" + "1" * 64, rpc=types.SimpleNamespace(enabled=False))
+        assert any("Payment to check" in t and "bscscan.com/tx/" in t for t in b.sent)
         q = Q("s:ok:7", 7, b)
         await subs.on_button(upd(q, 7), c, st, sc)                    # non-owner can't approve
         assert not subs.active(st, 7)

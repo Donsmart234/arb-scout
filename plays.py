@@ -12,7 +12,7 @@ import time
 from datetime import datetime
 
 FRESH_S = 20 * 60
-KEEP_S = 3 * 86400
+KEEP_S = 40 * 86400       # long enough for lapse nudges and monthly stats
 FEED_S = 24 * 3600
 SPORT_KINDS = ("sport", "boost")
 
@@ -95,3 +95,29 @@ def expired(state, scanner, now: float | None = None) -> list[dict]:
     out = [dict(v, key=k) for k, v in book(state).items()
            if v.get("status") == "published" and k not in live_keys and now - float(v.get("at") or 0) <= FEED_S]
     return sorted(out, key=lambda v: -float(v["at"]))
+
+
+def _same_start(a, b) -> bool:
+    try:
+        return abs(datetime.fromisoformat(str(a)).timestamp() - datetime.fromisoformat(str(b)).timestamp()) < 3600
+    except (TypeError, ValueError):
+        return a == b
+
+
+def result_pct(state, title: str, start) -> float | None:
+    """Settled result of a published play, as % of the amount staked, taken from the owner's recorded bet on the
+    same match (Recap: auto-settled from scores or settled by hand). None until it's settled; void = 0."""
+    for b in state.data.get("bets") or []:
+        if b.get("title") != title or not _same_start(b.get("start"), start):
+            continue
+        if b.get("status") == "void":
+            return 0.0
+        if b.get("status") == "settled" and b.get("profit") is not None and float(b.get("total_ngn") or 0) > 0:
+            return round(float(b["profit"]) / float(b["total_ngn"]) * 100, 3)
+    return None
+
+
+def published_since(state, since: float, until: float | None = None) -> list[dict]:
+    until = until or time.time()
+    return [dict(v, key=k) for k, v in book(state).items()
+            if v.get("status") == "published" and since <= float(v.get("at") or 0) <= until]

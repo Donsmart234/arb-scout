@@ -145,7 +145,12 @@ class Scanner:
                 if progress:
                     progress.done("FX rate", "ok" if self.fx[1] else "nodata", None, f"$1 = ₦{self.fx[0]:,.0f}",
                                   "" if self.fx[1] else "using estimate")
-                results = await asyncio.gather(*(self._run_book(b, http, progress=progress) for b in self.books))
+                off = set(state.data.get("books_off") or [])
+                for b in self.books:
+                    if b.name in off:
+                        b.ok, b.status, b.count, b.events = None, "switched off by the owner", 0, 0
+                results = await asyncio.gather(*(self._run_book(b, http, progress=progress)
+                                                 for b in self.books if b.name not in off))
                 recs = [r for rs in results for r in rs]
                 events = group_events(recs)
                 deals = find_arbs(events, min_margin=min_margin)

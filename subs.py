@@ -1,6 +1,6 @@
 """Paid subscribers: they only see sports deals (% return + stake split for their own bank) and bet on their own
-accounts. No admin, sources, recap or scans. Access is granted by the owner after a manual transfer.
-The bot never holds or moves anyone's money."""
+accounts. No admin, sources, recap or scans. Members pay in USDT (BEP20) to the owner's address; payments are
+detected on-chain (pay.py) or confirmed by the owner. The bot never holds or moves anyone's money."""
 from __future__ import annotations
 
 import logging
@@ -9,17 +9,17 @@ import time
 from datetime import datetime, timezone
 from html import escape as esc
 
-from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as KB, WebAppInfo
+from telegram import CopyTextButton, InlineKeyboardButton as B, InlineKeyboardMarkup as KB, WebAppInfo
 from telegram.constants import ParseMode
 
 import config
 import fmt
+import pay
 import plays
 import preview
 import refs
 
 log = logging.getLogger("subs")
-PRICE_NGN = float(os.environ.get("SUB_PRICE_NGN", "10000") or 10000)
 PERIOD_DAYS = int(os.environ.get("SUB_DAYS", "7") or 7)
 DEFAULT_BANK = 10_000.0
 HTML = dict(parse_mode=ParseMode.HTML, disable_web_page_preview=True)
@@ -65,8 +65,11 @@ def visible(state, scanner) -> list:
     return plays.live(state, scanner)
 
 
-def price() -> str:
-    return fmt.naira(PRICE_NGN) + (" a week" if PERIOD_DAYS == 7 else f" for {PERIOD_DAYS} days")
+def price(state=None) -> str:
+    """Short 'from' price for buttons: 'from 6.99 USDT'."""
+    if state is None:
+        return f"from {pay.usdt(min(pay.base_price(v) for v in pay.DEFAULT_PLANS.values()))} USDT"
+    return f"from {pay.usdt(pay.cheapest(state))} USDT"
 
 
 def who(s: dict, chat_id) -> str:
@@ -85,17 +88,17 @@ def home_view(state, scanner, chat_id):
                 f"Your bank <code>{fmt.naira(float(s.get('bank') or DEFAULT_BANK))}</code>\n"
                 f"Open plays now: <b>{n}</b>\n\n" + risk())
         return text, KB([[B("Plays", callback_data="s:deals"), B("Set my bank", callback_data="s:bank")],
-                         [B("Refer & earn", callback_data="s:ref")]])
+                         [B("My stats", callback_data="s:stats"), B("Refer & earn", callback_data="s:ref")]])
     pend = s.get("pending") and time.time() - s["pending"] < 3 * 86400
     text = (f"<b>{esc(config.BRAND)}</b>\n<i>{pitch()}</i>\n\n"
             "<b>How it works</b>\n" + preview.steps_text() + "\n\n"
             + preview.example_text(preview.example(state)) + "\n\n"
             + preview.locked_text(preview.locked(state, scanner)) + "\n\n"
-            f"Membership: <b>{price()}</b>. Subscribe to unlock every play.\n"
+            f"Membership <b>{price(state)}</b>, paid in USDT. Subscribe to unlock every play.\n"
             f"<i>{refs.pitch()}</i>\n"
-            + ("\n<b>Payment sent, waiting for approval.</b> You'll get a message here once it's approved.\n" if pend else "")
+            + ("\n<b>Payment sent, waiting for confirmation.</b> You'll get a message here once it's confirmed.\n" if pend else "")
             + "\n" + risk())
-    rows = [[B(f"Subscribe · {price()}", callback_data="s:sub")]]
+    rows = [[B(f"Subscribe · {price(state)}", callback_data="s:sub")]]
     if app_url():
         rows.append([B("How it works · open the app", web_app=WebAppInfo(url=app_url()))])
     rows.append([B("Refer & earn", callback_data="s:ref")])
@@ -116,30 +119,35 @@ def bot_username(bot) -> str:
 def ref_view(state, chat_id, username: str):
     a = refs.refs(state)["users"].get(str(chat_id)) or {}
     bal = refs.balance(state, chat_id)
-    lk = refs.link(username, chat_id)
+    code = refs.code_for(state, chat_id)
+    lk = refs.link(username, code)
+    act = active(state, chat_id)
     req = refs.pending(state, chat_id)
     lines = ["<b>Refer & earn</b>", f"<i>{refs.pitch()}</i>", ""]
     lines += (["Your link:", f"<code>{esc(lk)}</code>", ""] if lk else
-              [f"Your referral code: <code>ref_{chat_id}</code>", ""])
+              [f"Your referral code: <code>ref_{code}</code>", ""])
     lines += [f"Referrals: <b>{int(a.get('count') or 0)}</b>",
               f"Earned: <b>{fmt.naira(float(a.get('earned') or 0))}</b>",
               f"Paid out: <b>{fmt.naira(float(a.get('paid') or 0))}</b>",
               f"Balance: <b>{fmt.naira(bal)}</b> (≈ {fmt.usd(refs.to_usd(bal))})"]
+    if not act and bal > 0:
+        lines += ["", f"<b>Renew to unlock {fmt.naira(bal)}.</b>"]
     if req:
         lines += ["", f"<b>Withdrawal waiting:</b> {fmt.naira(req['ngn'])} · {esc(refs.details_text(req))}"]
     lines += ["", "<i>A referral counts when your friend's first payment is confirmed. "
-                  f"Withdraw from {fmt.naira(refs.min_withdraw())}, to a Nigerian bank or as USDT. "
+                  f"Withdraw from {fmt.naira(refs.min_withdraw())}, to a Nigerian bank or as USDT, while your "
+                  "membership is active. If it lapses, your balance is kept: renew to unlock it. "
                   "Payouts are sent by hand by the admin.</i>"]
     rows = []
     if lk:
         rows.append([B("Share my link", url=refs.share_url(lk))])
-    rows.append([B("Withdraw", callback_data="s:wd")])
+    rows.append([B("Withdraw", callback_data="s:wd")] if act else [B(f"Renew to unlock · {price(state)}", callback_data="s:sub")])
     rows.append([B("Back", callback_data="s:home")])
     return "\n".join(lines), KB(rows)
 
 
 def withdraw_start_view(state, chat_id):
-    why = refs.can_withdraw(state, chat_id)
+    why = refs.can_withdraw(state, chat_id, active(state, chat_id))
     if why:
         return esc(why), KB([[B("Back", callback_data="s:ref")]])
     bal = refs.balance(state, chat_id)
@@ -184,7 +192,8 @@ def list_view(state, scanner, chat_id):
 def deal_view(state, scanner, chat_id, deal):
     rate, live = scanner.fx
     bank = float(rec(state, chat_id).get("bank") or DEFAULT_BANK)
-    return fmt.sport_text(deal, bank, rate, live), KB([[B("Back to plays", callback_data="s:deals")]])
+    return fmt.sport_text(deal, bank, rate, live), KB([[B("I placed this", callback_data=f"s:pl:{deal.num}")],
+                                                       [B("Back to plays", callback_data="s:deals")]])
 
 
 # ---------- handlers (called by bot.py for any chat that isn't the owner) ----------
@@ -205,7 +214,7 @@ async def on_start(update, ctx, state, scanner):
     if chat.type != "private":
         return
     is_new = str(chat.id) not in subs(state)
-    referrer = refs.parse_payload(getattr(ctx, "args", None))
+    referrer = refs.parse_payload(getattr(ctx, "args", None), state)
     rec(state, chat.id, update.effective_user)
     refs.record_referral(state, chat.id, referrer, is_new)
     await state.save()
@@ -247,6 +256,7 @@ async def on_ref(update, ctx, state, scanner):
         return
     rec(state, chat.id, update.effective_user)
     text, markup = ref_view(state, chat.id, bot_username(ctx.bot))
+    await state.save()
     await update.effective_message.reply_text(text, reply_markup=markup, **HTML)
 
 
@@ -287,6 +297,14 @@ async def _withdraw_text(update, ctx, state, draft) -> None:
 
 async def on_text(update, ctx, state, scanner) -> bool:
     chat_id = update.effective_chat.id
+    raw = (update.effective_message.text or "").strip()
+    if pay.valid_hash(raw):
+        ctx.application.bot_data.get("await_hash", set()).discard(chat_id)
+        await handle_hash(ctx.bot, state, chat_id, raw)
+        return True
+    import members
+    if await members.on_text(update, ctx, state, scanner):
+        return True
     draft = _drafts(ctx).get(chat_id)
     if draft and draft.get("step") == "input":
         await _withdraw_text(update, ctx, state, draft)
@@ -325,13 +343,15 @@ async def on_button(update, ctx, state, scanner):
     chat_id = q.message.chat_id
     parts = (q.data or "").split(":")
     what = parts[1] if len(parts) > 1 else ""
-    if what in ("ok", "no", "ext", "wp", "wr"):          # owner-only approvals
-        if chat_id != state.owner:
-            await q.answer()
+    if what in OWNER_ACTIONS:          # owner-only approvals, refused by role for anyone else
+        if state.owner is None or chat_id != state.owner:
+            await q.answer("Not allowed.", show_alert=True)
             return
         if what in ("wp", "wr"):
             return await _decide_withdraw(q, ctx, state, what, parts[2] if len(parts) > 2 else "")
-        return await _decide(q, ctx, state, what, parts[2] if len(parts) > 2 else "")
+        if what in ("asg", "ign"):
+            return await _decide_unmatched(q, ctx, state, what, parts[2:])
+        return await _decide(q, ctx, state, what, parts[2] if len(parts) > 2 else "", parts[3] if len(parts) > 3 else "")
     s = rec(state, chat_id, update.effective_user)
     if what in ("ref", "wd", "wdm", "wdn", "wdc", "wdx"):
         return await _ref_button(q, ctx, state, chat_id, what, parts[2] if len(parts) > 2 else "")
@@ -341,33 +361,51 @@ async def on_button(update, ctx, state, scanner):
         return await _show(ctx.bot, chat_id, q.message.message_id, *home_view(state, scanner, chat_id))
     if what == "sub":
         await q.answer()
-        pay = (state.data.get("payinfo") or "").strip()
-        text = (f"<b>Subscribe · {price()}</b>\n\n"
-                + (f"Pay to:\n{esc(pay)}\n\n" if pay else "Payment details are being set up. Please check back soon.\n\n")
-                + "Use your Telegram name as the transfer narration, then tap <b>I've paid</b>. "
-                  "Access starts once the payment is confirmed.\n\n" + risk())
-        rows = ([[B("I've paid", callback_data="s:paid")]] if pay else []) + [[B("Back", callback_data="s:home")]]
-        return await _show(ctx.bot, chat_id, q.message.message_id, text, KB(rows))
-    if what == "paid":
-        if s.get("pending") and time.time() - s["pending"] < 600:
-            await q.answer("Already sent. Waiting for approval.", show_alert=True)
+        return await _show(ctx.bot, chat_id, q.message.message_id, *plans_view(state, chat_id))
+    if what == "plan":
+        k = parts[2] if len(parts) > 2 else ""
+        if k not in pay.DEFAULT_PLANS or not pay.address(state):
+            await q.answer()
+            return await _show(ctx.bot, chat_id, q.message.message_id, *plans_view(state, chat_id))
+        try:
+            inv = pay.open_invoice(state, chat_id, k, s)
+        except RuntimeError as e:
+            await q.answer(str(e)[:190], show_alert=True)
             return
-        s["pending"] = time.time()
+        inv["loyal"] = pay.loyal(state, s)
         await state.save()
         await q.answer()
-        if state.owner is not None:
-            try:
-                await ctx.bot.send_message(
-                    state.owner, f"<b>New payment to confirm</b>\n{who(s, chat_id)} says they paid {price()}.\n"
-                                 "Check your account, then approve or reject.",
-                    reply_markup=KB([[B(f"Approve {PERIOD_DAYS} days", callback_data=f"s:ok:{chat_id}"),
-                                      B("Reject", callback_data=f"s:no:{chat_id}")]]), **HTML)
-            except Exception as e:  # noqa: BLE001
-                log.warning("owner notify failed: %s", type(e).__name__)
+        _poke(ctx)
+        return await _show(ctx.bot, chat_id, q.message.message_id, *invoice_view(state, chat_id, inv))
+    if what == "paid":
+        inv = pay.invoice(state, chat_id, grace=True)
+        await q.answer("Checking the chain…" if inv else "")
+        ctx.application.bot_data.setdefault("await_hash", set()).add(chat_id)
+        _poke(ctx)
+        if not inv:
+            return await _show(ctx.bot, chat_id, q.message.message_id, *plans_view(state, chat_id))
+        return await _show(ctx.bot, chat_id, q.message.message_id,
+                           f"<b>Watching for {inv['amount']} USDT.</b>\nYou'll get a message here as soon as it "
+                           f"has {pay.CONFIRMATIONS} confirmations, usually within a couple of minutes.\n\n"
+                           "<i>Sent a different amount, or the reservation ran out? Paste your transaction hash "
+                           "(starts with 0x) here and we'll check it.</i>",
+                           KB([[B("Back", callback_data="s:home")]]))
+    if what == "nstop":
+        s["nudge_off"] = True
+        await state.save()
+        await q.answer("Done. No more reminders.")
         return await _show(ctx.bot, chat_id, q.message.message_id, *home_view(state, scanner, chat_id))
+    if what in ("pl", "pls"):
+        import members
+        return await members.placed_button(q, ctx, state, scanner, chat_id, what, parts[2] if len(parts) > 2 else "")
     if not active(state, chat_id):
         await q.answer("Your access has ended. Subscribe to see deals.", show_alert=True)
         return await _show(ctx.bot, chat_id, q.message.message_id, *home_view(state, scanner, chat_id))
+    if what == "stats":
+        import members
+        await q.answer()
+        return await _show(ctx.bot, chat_id, q.message.message_id, members.stats_text(state, chat_id),
+                           KB([[B("Back", callback_data="s:home")]]))
     if what == "deals":
         await q.answer()
         return await _show(ctx.bot, chat_id, q.message.message_id, *list_view(state, scanner, chat_id))
@@ -398,7 +436,7 @@ async def grant(state, chat_id, days: float, now: float | None = None) -> float:
     return s["until"]
 
 
-async def _decide(q, ctx, state, what, sid):
+async def _decide(q, ctx, state, what, sid, plan=""):
     if not sid.lstrip("-").isdigit():
         await q.answer()
         return
@@ -406,36 +444,29 @@ async def _decide(q, ctx, state, what, sid):
     if s is None:
         await q.answer("Unknown user.", show_alert=True)
         return
+    ptx = s.get("pending_tx") or {}
     if what in ("ok", "ext"):
-        first = int(s.get("approvals") or 0) == 0
-        s["approvals"] = int(s.get("approvals") or 0) + 1
-        got = refs.on_payment_approved(state, sid, first)
-        until = await grant(state, int(sid), PERIOD_DAYS)
+        plan = plan if plan in pay.DEFAULT_PLANS else ptx.get("plan") or "2weeks"
+        tx = ptx.get("tx")
+        if tx and pay.used(state, tx):
+            s.pop("pending_tx", None)
+            await state.save()
+            await q.answer("That transaction was already used.", show_alert=True)
+            await q.edit_message_text(f"Not granted: {who(s, sid)}'s transaction was already used.", **HTML)
+            return
+        until = await paid(ctx.bot, state, int(sid), plan, tx=tx, units=int(ptx.get("units") or 0) or None, via="owner")
         await q.answer("Approved")
-        await q.edit_message_text(f"Approved: {who(s, sid)} until {until_text(until)}.", **HTML)
-        try:
-            await ctx.bot.send_message(int(sid), f"<b>Payment confirmed.</b> You have access until "
-                                                 f"<b>{until_text(until)}</b>. New deals arrive here automatically.",
-                                       reply_markup=KB([[B("Deals", callback_data="s:deals"),
-                                                         B("Set my bank", callback_data="s:bank")]]), **HTML)
-        except Exception as e:  # noqa: BLE001
-            log.warning("sub notify failed: %s", type(e).__name__)
-        if got:
-            ref_id, bal = got
-            try:
-                await ctx.bot.send_message(int(ref_id), f"<b>+{fmt.naira(refs.reward())} referral reward.</b> A friend "
-                                                        f"you invited just subscribed. Balance: <b>{fmt.naira(bal)}</b>.",
-                                           reply_markup=KB([[B("Refer & earn", callback_data="s:ref")]]), **HTML)
-            except Exception as e:  # noqa: BLE001
-                log.warning("referral notify failed: %s", type(e).__name__)
+        await q.edit_message_text(f"Approved: {who(s, sid)} · {esc(pay.plans(state)[plan]['name'])} until "
+                                  f"{until_text(until)}.", **HTML)
     else:
         s["pending"] = 0
+        s.pop("pending_tx", None)
         await state.save()
         await q.answer("Rejected")
         await q.edit_message_text(f"Rejected: {who(s, sid)}.", **HTML)
         try:
-            await ctx.bot.send_message(int(sid), "We couldn't confirm your payment. If you did pay, send the "
-                                                 "receipt to the admin and tap I've paid again.",
+            await ctx.bot.send_message(int(sid), "We couldn't confirm your payment. If you did pay, paste the "
+                                                 "transaction hash here again or contact the admin.",
                                        reply_markup=KB([[B("Subscribe", callback_data="s:sub")]]), **HTML)
         except Exception as e:  # noqa: BLE001
             log.warning("sub notify failed: %s", type(e).__name__)
@@ -447,7 +478,9 @@ async def _ref_button(q, ctx, state, chat_id, what, arg):
     if what == "ref":
         await q.answer()
         drafts.pop(chat_id, None)
-        return await _show(ctx.bot, chat_id, mid, *ref_view(state, chat_id, bot_username(ctx.bot)))
+        view = ref_view(state, chat_id, bot_username(ctx.bot))
+        await state.save()
+        return await _show(ctx.bot, chat_id, mid, *view)
     if what == "wd":
         await q.answer()
         drafts.pop(chat_id, None)
@@ -456,7 +489,7 @@ async def _ref_button(q, ctx, state, chat_id, what, arg):
         await q.answer("Cancelled")
         drafts.pop(chat_id, None)
         return await _show(ctx.bot, chat_id, mid, *ref_view(state, chat_id, bot_username(ctx.bot)))
-    why = refs.can_withdraw(state, chat_id)
+    why = refs.can_withdraw(state, chat_id, active(state, chat_id))
     if why:
         drafts.pop(chat_id, None)
         await q.answer(why[:190], show_alert=True)
@@ -487,7 +520,7 @@ async def _ref_button(q, ctx, state, chat_id, what, arg):
             await q.answer("That request expired. Start again.", show_alert=True)
             return await _show(ctx.bot, chat_id, mid, *withdraw_start_view(state, chat_id))
         try:
-            req = refs.make_request(state, chat_id, d["method"], d["details"])
+            req = refs.make_request(state, chat_id, d["method"], d["details"], active=active(state, chat_id))
         except ValueError as e:
             await q.answer(str(e)[:190], show_alert=True)
             return
@@ -550,8 +583,10 @@ def subs_text(state) -> str:
     rows = sorted(subs(state).items(), key=lambda kv: -float(kv[1].get("until") or 0))
     act = [(k, v) for k, v in rows if v.get("until", 0) > now]
     pend = [(k, v) for k, v in rows if v.get("pending") and v.get("until", 0) <= now]
-    lines = [f"<b>Subscribers</b> · {len(act)} active · {price()}",
-             f"Income this period (est.): <b>{fmt.naira(len(act) * PRICE_NGN)}</b>", ""]
+    lines = [f"<b>Subscribers</b> · {len(act)} active",
+             " · ".join(pay.plan_label(state, k) for k in pay.PLAN_ORDER),
+             f"Revenue, last 7 days: <b>{pay.usdt(revenue(state, 7))} USDT</b> · 30 days: "
+             f"<b>{pay.usdt(revenue(state, 30))} USDT</b>", ""]
     lines += [f"• {who(v, k)} · until {until_text(v['until'])}" for k, v in act] or ["<i>No active subscribers.</i>"]
     if pend:
         lines += ["", "<b>Waiting for approval</b>"] + [f"• {who(v, k)}" for k, v in pend]
@@ -566,9 +601,10 @@ def subs_text(state) -> str:
         lines.append(f"Total owed: <b>{fmt.naira(sum(b for _, _, b in owed))}</b>")
     else:
         lines.append("<i>Nothing owed.</i>")
-    pay = (state.data.get("payinfo") or "").strip()
-    lines += ["", "Payment details: " + (esc(pay) if pay else "<i>not set. Use /payinfo</i>"),
-              "", "<i>/grant id [days] · /revoke id · /payinfo bank, account no, name · /payout id [amount]</i>"]
+    addr = pay.address(state)
+    lines += ["", "USDT (BEP20) address: " + (f"<code>{addr}</code>" if addr else "<i>not set. Use /payinfo 0x…</i>"),
+              "", "<i>/grant id [days] · /revoke id · /payinfo 0x… · /price · /promo · /loyalty · /assign · "
+                  "/payout id [amount]</i>"]
     return "\n".join(lines)
 
 
@@ -588,7 +624,7 @@ async def on_published(bot, state, scanner, deal) -> int:
             try:
                 await bot.send_message(int(sid), "<b>A new play just went live.</b>\n"
                                                  "<i>Locked. Members see exactly what to do, sized for their bankroll.</i>",
-                                       reply_markup=KB([[B(f"Subscribe · {price()}", callback_data="s:sub")]]), **HTML)
+                                       reply_markup=KB([[B(f"Subscribe · {price(state)}", callback_data="s:sub")]]), **HTML)
             except Exception as e:  # noqa: BLE001
                 log.warning("teaser failed: %s", type(e).__name__)
             continue
@@ -601,3 +637,250 @@ async def on_published(bot, state, scanner, deal) -> int:
             log.warning("sub alert failed: %s", type(e).__name__)
     await state.save()
     return sent
+
+
+# ---------- USDT (BEP20) payments ----------
+
+OWNER_ACTIONS = ("ok", "no", "ext", "wp", "wr", "asg", "ign")
+WARN = ("<b>BEP20 / BSC network only.</b> Sending USDT on any other network (TRC20, ERC20, ...) or another coin "
+        "loses the funds.")
+
+
+def _poke(ctx):
+    """Ask the payment poller to check the chain now (it also runs every minute while invoices are open)."""
+    ev = ctx.application.bot_data.get("pay_wake")
+    if ev is not None:
+        ev.set()
+
+
+def plans_view(state, chat_id):
+    s = rec(state, chat_id)
+    addr = pay.address(state)
+    if not addr:
+        return ("<b>Subscribe</b>\n\nPayments are being set up. Please check back soon.\n\n" + risk(),
+                KB([[B("Back", callback_data="s:home")]]))
+    lines = ["<b>Choose your plan</b>", ""]
+    lines += [f"• {pay.plan_label(state, k, s)}" for k in pay.PLAN_ORDER]
+    if pay.loyal(state, s):
+        lines += ["", f"<i>Thanks for staying with us: your next renewal is {pay.usdt(pay.loyalty(state)['off'])} "
+                      "USDT cheaper.</i>"]
+    lines += ["", "Pay in <b>USDT</b> on BNB Smart Chain (<b>BEP20</b>). Your access starts automatically once the "
+                  "payment confirms.", "", WARN, "", risk()]
+    rows = [[B(pay.plan_label(state, k, s, html=False).replace("~", ""), callback_data=f"s:plan:{k}")]
+            for k in pay.PLAN_ORDER]
+    rows.append([B("Back", callback_data="s:home")])
+    return "\n".join(lines), KB(rows)
+
+
+def invoice_view(state, chat_id, inv):
+    addr = pay.address(state)
+    pl = pay.plans(state)[inv["plan"]]
+    exp = until_text(float(inv["exp"]))
+    text = (f"<b>{esc(pl['name'])} · {pay.usdt(inv['price'])} USDT</b>\n\n"
+            f"Send exactly <code>{inv['amount']}</code> USDT\n"
+            f"To: <code>{addr}</code>\n"
+            "Network: <b>BEP20 / BSC only</b>\n\n"
+            f"{WARN}\n\n"
+            f"The exact amount identifies your payment. It's reserved for you until <b>{exp}</b> (30 min); "
+            f"access starts by itself once it has {pay.CONFIRMATIONS} confirmations.\n\n"
+            "<i>Paid a different amount? Paste your transaction hash here.</i>")
+    return text, KB([[B("Copy amount", copy_text=CopyTextButton(inv["amount"])),
+                      B("Copy address", copy_text=CopyTextButton(addr))],
+                     [B("I've sent it", callback_data="s:paid")],
+                     [B("Change plan", callback_data="s:sub")]])
+
+
+async def _send(bot, chat_id, text, markup=None):
+    try:
+        await bot.send_message(int(chat_id), text, reply_markup=markup, **HTML)
+    except Exception as e:  # noqa: BLE001
+        log.warning("send failed: %s", type(e).__name__)
+
+
+async def paid(bot, state, chat_id, plan: str, *, tx: str | None = None, units: int | None = None,
+               via: str = "auto", loyal_used: bool | None = None, now: float | None = None) -> float:
+    """A payment is confirmed (on-chain, pasted hash, or the owner): grant the plan, keep the loyalty streak,
+    pay the referral reward on a first payment, and tell the member, the owner and the referrer."""
+    now = now or time.time()
+    s = rec(state, chat_id)
+    sid = str(chat_id)
+    if loyal_used is None:
+        loyal_used = pay.loyal(state, s)
+    first = int(s.get("approvals") or 0) == 0
+    s["approvals"] = int(s.get("approvals") or 0) + 1
+    was_active = float(s.get("until") or 0) > now
+    s["streak"] = 0 if loyal_used else (int(s.get("streak") or 0) + 1 if was_active else 1)
+    s.pop("pending_tx", None)
+    s.pop("nudged", None)
+    got = refs.on_payment_approved(state, sid, first, now)
+    pl = pay.plans(state)[plan]
+    if tx:
+        pay.mark_used(state, tx, chat_id, plan, via, now)
+        if units:
+            pay.p(state)["used"][tx.lower()]["usdt"] = round(units / pay.UNIT, 4)
+    else:
+        log_ = pay.p(state).setdefault("manual", [])
+        log_.append({"chat": sid, "plan": plan, "at": int(now), "usdt": pay.price_for(state, plan)})
+        del log_[:-200]
+    pay.p(state)["inv"].pop(sid, None)
+    until = await grant(state, chat_id, pl["days"], now)
+    await _send(bot, chat_id, f"<b>Payment confirmed.</b> {esc(pl['name'])} plan: you have access until "
+                              f"<b>{until_text(until)}</b>. New plays arrive here automatically.",
+                KB([[B("Plays", callback_data="s:deals"), B("Set my bank", callback_data="s:bank")]]))
+    if state.owner is not None and via != "owner":
+        amt = f"{pay.usdt(units / pay.UNIT)} USDT" if units else esc(pl["name"])
+        how = {"auto": "matched automatically", "hash": "verified from the pasted tx hash",
+               "assign": "assigned by you"}.get(via, via)
+        await _send(bot, state.owner, f"<b>New payment</b> · {who(s, sid)} · {amt} · {esc(pl['name'])} ({how}). "
+                                      f"Access until {until_text(until)}."
+                                      + (f"\n<a href=\"{pay.scan_url(tx)}\">View on BscScan</a>" if tx else ""))
+    if got:
+        ref_id, bal = got
+        await _send(bot, ref_id, f"<b>+{fmt.naira(refs.reward())} referral reward.</b> A friend you invited just "
+                                 f"subscribed. Balance: <b>{fmt.naira(bal)}</b>.",
+                    KB([[B("Refer & earn", callback_data="s:ref")]]))
+    return until
+
+
+async def handle_hash(bot, state, chat_id, raw: str, rpc=None) -> str:
+    """Member pasted a tx hash. Verify it on BSC; on failure or no RPC, send it to the owner. Returns an outcome tag."""
+    tx = pay.valid_hash(raw)
+    if not tx:
+        return "invalid"
+    s = rec(state, chat_id)
+    if pay.used(state, tx):
+        await _send(bot, chat_id, "That transaction has already been used for a membership. If you think that's "
+                                  "wrong, contact the admin.")
+        return "reused"
+    addr = pay.address(state)
+    rpc = rpc if rpc is not None else pay.Rpc()
+    units, why = 0, "automatic check unavailable"
+    if addr and rpc.enabled:
+        try:
+            head = await rpc.head()
+            units, why = pay.check_receipt(await rpc.receipt(tx), head, addr)
+        except Exception as e:  # noqa: BLE001
+            units, why = 0, f"check failed ({type(e).__name__})"
+    if units:
+        inv = pay.invoice(state, chat_id, grace=True)
+        plan = pay.plan_for_amount(state, units, s, prefer=inv["plan"] if inv else None)
+        if plan is None:
+            await _send(bot, chat_id, f"That payment is {pay.usdt(units / pay.UNIT)} USDT, below the cheapest plan "
+                                      f"({pay.usdt(pay.cheapest(state))} USDT), so it can't unlock access. "
+                                      "Contact the admin to sort it out.")
+            return "underpaid"
+        await paid(bot, state, chat_id, plan, tx=tx, units=units, via="hash",
+                   loyal_used=bool(inv.get("loyal")) if inv else None)
+        return "granted"
+    if why.startswith("waiting"):
+        await _send(bot, chat_id, f"Found it, but it needs {pay.CONFIRMATIONS} confirmations. "
+                                  "Paste the hash again in a minute.")
+        return "wait"
+    s["pending"] = time.time()
+    inv = pay.invoice(state, chat_id, grace=True)
+    s["pending_tx"] = {"tx": tx, "plan": inv["plan"] if inv else "2weeks", "at": time.time()}
+    await state.save()
+    await _send(bot, chat_id, "Thanks. We couldn't verify it automatically, so the admin will check it and you'll "
+                              "get a message here.")
+    if state.owner is not None:
+        rows = [[B(f"Approve {pay.plans(state)[k]['name']}", callback_data=f"s:ok:{chat_id}:{k}") for k in pay.PLAN_ORDER],
+                [B("Reject", callback_data=f"s:no:{chat_id}")]]
+        await _send(bot, state.owner, f"<b>Payment to check</b> · {who(s, chat_id)}\nTx: <code>{tx}</code>\n"
+                                      f"Reason: {esc(why)}\n<a href=\"{pay.scan_url(tx)}\">Open on BscScan</a>",
+                    KB(rows))
+    return "owner"
+
+
+def _recent_invoice_holders(state, now=None, limit=4):
+    now = now or time.time()
+    items = [(k, v) for k, v in pay.p(state)["inv"].items() if float(v["at"]) > now - 6 * 3600]
+    return sorted(items, key=lambda kv: -float(kv[1]["at"]))[:limit]
+
+
+async def process_poll(bot, state, rpc, now: float | None = None) -> dict:
+    """One poller tick: grant matched invoices, report unmatched payments to the owner."""
+    grants, unmatched = await pay.poll(state, rpc, now)
+    for chat_id, plan, t in grants:
+        await paid(bot, state, chat_id, plan, tx=t["tx"], units=t["units"], via="auto", loyal_used=t.get("loyal"), now=now)
+    for t in unmatched:
+        sid = pay.add_unmatched(state, t, now)
+        if state.owner is None:
+            continue
+        rows = [[B(f"Assign to {(subs(state).get(k) or {}).get('name') or 'user'} ({pay.plans(state)[v['plan']]['name']})",
+                   callback_data=f"s:asg:{k}:{sid}")] for k, v in _recent_invoice_holders(state, now)]
+        rows.append([B("Ignore", callback_data=f"s:ign:{sid}")])
+        await _send(bot, state.owner, f"<b>Unmatched USDT payment</b> · {pay.usdt(t['units'] / pay.UNIT)} USDT from "
+                                      f"<code>{t['from']}</code>\nNo open invoice has that exact amount. Assign it "
+                                      f"or ignore it (/assign {sid} user_id [plan]).\n"
+                                      f"<a href=\"{pay.scan_url(t['tx'])}\">View on BscScan</a>", KB(rows))
+    if grants or unmatched:
+        await state.save()
+    return {"granted": len(grants), "unmatched": len(unmatched)}
+
+
+async def assign(bot, state, sid: str, chat_id, plan: str | None = None) -> float:
+    u = pay.p(state)["unm"].get(sid)
+    if not u:
+        raise ValueError("unknown or already handled payment")
+    if pay.used(state, u["tx"]):
+        pay.p(state)["unm"].pop(sid, None)
+        raise ValueError("that transaction was already used")
+    units = int(u["units"])
+    s = rec(state, chat_id)
+    plan = plan if plan in pay.DEFAULT_PLANS else pay.plan_for_amount(state, units, s) or "2weeks"
+    pay.p(state)["unm"].pop(sid, None)
+    return await paid(bot, state, chat_id, plan, tx=u["tx"], units=units, via="assign")
+
+
+async def _decide_unmatched(q, ctx, state, what, args):
+    if what == "ign":
+        sid = args[0] if args else ""
+        u = pay.p(state)["unm"].pop(sid, None)
+        if u:
+            pay.mark_used(state, u["tx"], "", "", "ignored")
+            await state.save()
+        await q.answer("Ignored")
+        await q.edit_message_text("Ignored that payment.", **HTML)
+        return
+    uid, sid = (args + ["", ""])[:2]
+    try:
+        until = await assign(ctx.bot, state, sid, int(uid))
+    except (ValueError, TypeError) as e:
+        await q.answer(str(e)[:190], show_alert=True)
+        return
+    await q.answer("Assigned")
+    await q.edit_message_text(f"Assigned to {who(rec(state, uid), uid)}, access until {until_text(until)}.", **HTML)
+
+
+async def payments_loop(bot, state, wake, rpc=None):
+    """Background: every 60 s while an invoice is open (else every 10 min), read the chain; also lapse nudges."""
+    import asyncio
+    import members
+    rpc = rpc if rpc is not None else pay.Rpc()
+    while True:
+        try:
+            if pay.address(state) and rpc.enabled:
+                await process_poll(bot, state, rpc)
+                state.data.setdefault("pay", {})["poll_at"] = int(time.time())
+        except Exception as e:  # noqa: BLE001
+            log.warning("payment poll failed: %s", str(e)[:120])
+            state.data.setdefault("pay", {})["poll_err"] = f"{int(time.time())} {str(e)[:120]}"
+        try:
+            if await members.nudge_tick(bot, state):
+                await state.save()
+        except Exception as e:  # noqa: BLE001
+            log.warning("nudges failed: %s", type(e).__name__)
+        try:
+            await asyncio.wait_for(wake.wait(), timeout=60 if pay.pending_any(state) else 600)
+        except asyncio.TimeoutError:
+            pass
+        wake.clear()
+
+
+def revenue(state, days: int, now: float | None = None) -> float:
+    """USDT received in the last N days: verified transfers plus owner-approved payments without a tx."""
+    now = now or time.time()
+    d = pay.p(state)
+    tot = sum(float(v.get("usdt") or 0) for v in d["used"].values() if now - float(v.get("at") or 0) <= days * 86400)
+    tot += sum(float(v.get("usdt") or 0) for v in d.get("manual") or [] if now - float(v.get("at") or 0) <= days * 86400)
+    return round(tot, 2)

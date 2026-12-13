@@ -316,8 +316,22 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
         out["added"] = len(new)
         return web.json_response(out)
 
+    def pay_info():
+        import pay
+        out = []
+        for k in pay.PLAN_ORDER:
+            pl = pay.plans(state)[k]
+            promo = bool(pl.get("promo") and float(pl["promo"]) < float(pl["price"]))
+            out.append({"key": k, "name": pl["name"], "days": pl["days"], "price": pay.usdt(pay.base_price(pl)),
+                        "list": pay.usdt(float(pl["price"])) if promo else None, "promo": promo,
+                        "best": bool(pl.get("best")), "per": "month" if k == "monthly" else "2 weeks"})
+        return {"address": pay.address(state), "network": "BEP20 / BSC", "coin": "USDT", "plans": out,
+                "warning": "BEP20 / BSC network only. Sending USDT on any other network, or another coin, loses "
+                           "the funds."}
+
     async def preview_h(r):
         """Non-member 'How it works' view. Any Telegram user; only sports of live plays leave the server."""
+        import members
         import preview
         import refs
         import subs
@@ -328,12 +342,20 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
             uname = (get_username() if get_username else "") or ""
         except Exception:  # noqa: BLE001
             uname = ""
+        code = ""
+        if uid:
+            new = str(uid) not in refs.refs(state)["code_of"]
+            code = refs.code_for(state, uid)
+            if new:
+                await state.save()
         return web.json_response({
             "ok": True, "brand": config.BRAND, "member": bool(uid and subs.active(state, uid)),
             "steps": [{"title": t, "text": d} for t, d in preview.steps()],
             "example": preview.example(state), "locked": preview.locked(state, scanner),
-            "price": subs.price(), "bot": uname.lstrip("@"),
-            "ref": {"pitch": refs.pitch(), "link": refs.link(uname, uid) if uid else ""},
+            "price": subs.price(state), "bot": uname.lstrip("@"),
+            "pay": pay_info(),
+            "stats": members.stats(state, uid) if uid and subs.active(state, uid) else None,
+            "ref": {"pitch": refs.pitch(), "link": refs.link(uname, code) if code else ""},
             "pitch": subs.PITCH.format(brand=config.BRAND),
             "risk": subs.RISK_PLAIN.format(brand=config.BRAND)})
 

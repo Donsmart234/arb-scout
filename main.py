@@ -194,6 +194,11 @@ async def run():
         await app.updater.start_polling(allowed_updates=["message", "callback_query"])
         log.info("polling mode")
 
+    import subs as subs_mod
+    wake = asyncio.Event()
+    app.bot_data["pay_wake"] = wake
+    pay_task = asyncio.create_task(subs_mod.payments_loop(app.bot, state, wake))
+
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for s in (signal.SIGINT, signal.SIGTERM):
@@ -202,6 +207,7 @@ async def run():
         except NotImplementedError:
             pass
     await stop.wait()
+    pay_task.cancel()
     if not webhook:
         await app.updater.stop()
     await app.stop()

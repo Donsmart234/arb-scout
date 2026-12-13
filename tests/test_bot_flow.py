@@ -114,8 +114,8 @@ def test_welcome_card_and_buttons():
     assert "crypto" not in t.lower() and "Extras" not in t and "NFT" not in t
     rows = bot.welcome_kb().inline_keyboard
     labels = [b.text for r in rows for b in r]
-    assert labels == ["🔍 Scan now", "📊 Deals", "💰 Set bank", "📚 Sources"]
-    assert [b.callback_data for r in rows for b in r] == ["go:scan", "go:deals", "go:bank", "go:books"]
+    assert labels == ["🔍 Scan now", "📊 Deals", "💰 Set bank", "📚 Sources", "Admin"]
+    assert [b.callback_data for r in rows for b in r] == ["go:scan", "go:deals", "go:bank", "go:books", "a:home"]
     sc.last_scan = {"at": "2026-12-12T06:30:00+00:00", "deals": 2}
     assert "Sat 12 Dec, 07:30 WAT · 2 open" in bot.welcome_text(st, sc)
 

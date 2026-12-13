@@ -128,7 +128,7 @@ def test_preview_endpoint_reveals_no_live_details(monkeypatch):
         finally:
             await c.close()
     j, sc = asyncio.run(run())
-    assert j["ok"] and j["example"] and len(j["steps"]) == 3 and j["ref"]["link"].endswith("start=ref_7")
+    assert j["ok"] and j["example"] and len(j["steps"]) == 3 and "start=ref_" in j["ref"]["link"] and not j["ref"]["link"].endswith("ref_7")
     assert all(set(x) == {"sport"} for x in j["locked"]) and len(j["locked"]) >= 1
     live_titles = {d.title for d in sc.deals}
     assert j["example"]["title"] not in live_titles

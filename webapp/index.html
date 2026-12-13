@@ -283,6 +283,17 @@ svg{display:block}
 .pv-hero p{margin:0;color:var(--t2);font-size:14.5px;line-height:1.55}
 .steps{display:grid;gap:10px;margin-bottom:8px}
 .exlock{position:relative;margin:10px 12px 12px;border-radius:14px;overflow:hidden;border:1px solid var(--ln0);min-height:92px}.exlock .blur{padding:14px;display:flex;flex-direction:column;gap:9px;filter:blur(3px);opacity:.55}.exlock .blur i{display:block;height:11px;border-radius:6px;background:var(--ln0)}.exlock .ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:var(--t2)}.exlock .ov span{display:inline-flex;gap:6px;align-items:center}
+.paybox{background:var(--card),var(--s1);border:1px solid var(--ln0);border-radius:18px;padding:14px;margin-bottom:14px}
+.plan{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border:1px solid var(--ln0);border-radius:14px;margin-bottom:8px}
+.plan.best{border-color:rgba(182,255,59,.45);background:rgba(182,255,59,.05)}
+.plan b{font-weight:700}.plan small{display:block;color:var(--t3);font-size:12px;margin-top:2px}
+.plan .pill{margin-left:8px;font-size:10.5px;padding:2px 7px;border-radius:999px;background:var(--grad);color:#0A0F1C;font-weight:700}
+.plan .pp{text-align:right;white-space:nowrap}.plan .pp s{color:var(--t3);margin-right:6px;font-size:13px}.plan .pp b{font-family:var(--disp);font-size:20px}
+.payto{margin-top:6px}.payto small{display:block;color:var(--t3);font-size:11.5px;margin-bottom:6px}
+.addr{display:flex;width:100%;align-items:center;gap:8px;background:var(--s2);border:1px solid var(--ln2);border-radius:12px;padding:10px 12px;color:var(--tx);text-align:left}
+.addr span{flex:1;min-width:0;font-family:var(--mono);font-size:12px;word-break:break-all}.addr em{flex:0 0 auto;font-style:normal;color:var(--lime);font-weight:600;font-size:12.5px}
+.warn{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12.5px;color:#FFC2C8;background:rgba(255,93,108,.08);border:1px solid rgba(255,93,108,.25);border-radius:12px;padding:9px 11px}
+.payhint{margin:10px 2px 0;font-size:12.5px;color:var(--t2)}
 .stp{display:flex;gap:14px;align-items:flex-start;background:var(--card),var(--s1);border:1px solid var(--ln0);border-radius:18px;padding:14px 16px;box-shadow:var(--lift);animation:ci .45s var(--ease) both;animation-delay:calc(var(--i,0) * 70ms)}
 .stp .n{flex:none;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-family:var(--disp);font-weight:700;font-size:13px;color:#06140B;background:var(--grad);box-shadow:0 0 16px -4px rgba(91,234,106,.6)}
 .stp b{display:block;font-size:14.5px;font-weight:650;letter-spacing:-.2px}
@@ -806,9 +817,29 @@ async function loadPreview() {
     ${exCard}
     <div class="sec"><span>Live now</span><span>${P.locked.length} play${P.locked.length === 1 ? "" : "s"}</span></div>
     ${locked}
+    ${P.member && P.stats ? statsCard(P.stats) : ""}
+    ${P.member ? "" : payBlock(P.pay)}
     ${P.member ? "" : `<div class="cta"><button class="btn pri" id="pvSub">Subscribe · ${esc(P.price)}</button><p>${esc(P.ref.pitch)}</p></div>`}
     <div class="note">${esc(P.risk)}</div>`;
   const b = $("pvSub"); if (b) b.onclick = go;
+  document.querySelectorAll("[data-copy]").forEach(x => x.onclick = () => { hap("light"); try { navigator.clipboard.writeText(x.dataset.copy); x.querySelector("em").textContent = "Copied"; setTimeout(() => x.querySelector("em").textContent = "Copy", 1600); } catch (e) {} });
+}
+
+function payBlock(p) {
+  if (!p || !p.plans) return "";
+  const plans = p.plans.map(x => `<div class="plan ${x.best ? "best" : ""}"><div><b>${esc(x.name)}</b>${x.best ? `<span class="pill">Best value</span>` : ""}<small>${x.days} days${x.promo ? " · Launch price" : ""}</small></div>
+    <div class="pp">${x.list ? `<s>${esc(x.list)}</s>` : ""}<b>${esc(x.price)}</b><small>USDT / ${esc(x.per)}</small></div></div>`).join("");
+  const addr = p.address ? `<button class="addr" data-copy="${esc(p.address)}"><span>${esc(p.address)}</span><em>Copy</em></button>` : `<div class="note">Payments are being set up. Check back soon.</div>`;
+  return `<div class="sec"><span>Membership</span><span>${esc(p.coin)} · ${esc(p.network)}</span></div>
+    <div class="paybox">${plans}<div class="payto"><small>Pay to (BEP20 / BSC only)</small>${addr}</div>
+    <div class="warn">${ico("shield", 14)}<span>${esc(p.warning)}</span></div>
+    <p class="payhint">Tap Subscribe, pick a plan in the chat and you'll get the exact amount to send. Access starts by itself once it confirms.</p></div>`;
+}
+function statsCard(s) {
+  const roi = s.roi == null ? "—" : (s.roi >= 0 ? "+" : "") + s.roi.toFixed(1) + "%";
+  return `<div class="sec"><span>Your results</span><span>${s.settled} settled</span></div>
+    <div class="pl"><small>Profit (settled)</small><div class="big ${s.profit > 0 ? "g" : s.profit < 0 ? "r" : ""}">${signed(s.profit)}</div>
+    <div class="sub">Staked ${ngn(s.staked)} · ROI ${roi} · ${s.plays} plays · streak ${s.streak}</div></div>`;
 }
 
 /* terminal scan */

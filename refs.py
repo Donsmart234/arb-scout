@@ -1,4 +1,5 @@
-"""Referrals: every user has a link t.me/<bot>?start=ref_<chat_id>. A referral counts only when the referred user's
+"""Referrals: every user has a link t.me/<bot>?start=ref_<CODE>, CODE being a random 8-character code (no 0/O/1/I)
+made on first request and stable afterwards; Telegram ids never appear in links. Old ref_<chat_id> links still resolve. A referral counts only when the referred user's
 FIRST payment is approved by the owner (the Approve button, not /grant). The referrer's balance then grows by
 REF_REWARD_NGN, once per referred user, ever. Users can ask to withdraw their balance in naira (bank) or dollars
 (USDT); the owner sends the money manually and marks the request paid. The bot never moves money.
@@ -9,9 +10,12 @@ Everything lives in state["refs"] so it persists with the rest of the state:
   users:   {referrer_id: {earned, paid, count}}
   wd:      {chat_id: pending withdrawal request}  at most one per user
   log:     [payout records]                      last 200
+  codes:   {CODE: chat_id}   code_of: {chat_id: CODE}
+Withdrawals are allowed only while the user's membership is active; a lapsed member keeps the balance.
 """
 from __future__ import annotations
 
+import secrets
 import time
 from urllib.parse import quote
 
@@ -50,7 +54,7 @@ def refs(state) -> dict:
     if not isinstance(d, dict):
         d = {}
         state.data["refs"] = d
-    for k in ("by", "rewarded", "users", "wd"):
+    for k in ("by", "rewarded", "users", "wd", "codes", "code_of"):
         d.setdefault(k, {})
     d.setdefault("log", [])
     return d
@@ -65,9 +69,29 @@ def balance(state, chat_id) -> float:
     return round(float(a.get("earned") or 0) - float(a.get("paid") or 0), 2)
 
 
-def link(bot_username: str, chat_id) -> str:
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O/1/I
+CODE_LEN = 8
+
+
+def code_for(state, chat_id) -> str:
+    """The user's referral code: random, unique, generated once and kept."""
+    r = refs(state)
+    cid = str(chat_id)
+    c = r["code_of"].get(cid)
+    if c:
+        return c
+    while True:
+        c = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LEN))
+        if c not in r["codes"]:
+            break
+    r["codes"][c] = cid
+    r["code_of"][cid] = c
+    return c
+
+
+def link(bot_username: str, code: str) -> str:
     u = (bot_username or "").lstrip("@")
-    return f"https://t.me/{u}?start=ref_{chat_id}" if u else ""
+    return f"https://t.me/{u}?start=ref_{code}" if u and code else ""
 
 
 def share_url(ref_link: str) -> str:
@@ -75,11 +99,14 @@ def share_url(ref_link: str) -> str:
     return f"https://t.me/share/url?url={quote(ref_link, safe='')}&text={quote(text, safe='')}"
 
 
-def parse_payload(args) -> int | None:
+def parse_payload(args, state=None) -> int | None:
+    """ref_<CODE> -> the code's owner; legacy ref_<chat_id> still resolves (never shown any more)."""
     a = (args or [""])[0] if args else ""
     if not a.startswith("ref_"):
         return None
     v = a[4:]
+    if state is not None and v.upper() in refs(state)["codes"]:
+        return int(refs(state)["codes"][v.upper()])
     return int(v) if v.lstrip("-").isdigit() else None
 
 
@@ -133,8 +160,12 @@ def pending(state, chat_id) -> dict | None:
     return refs(state)["wd"].get(str(chat_id))
 
 
-def can_withdraw(state, chat_id) -> str:
-    """'' when allowed, else the reason."""
+def can_withdraw(state, chat_id, active: bool = True) -> str:
+    """'' when allowed, else the reason. Only active members can withdraw; the balance is kept while lapsed."""
+    if not active:
+        bal = balance(state, chat_id)
+        return (f"Renew to unlock {fmt.naira(bal)}. Withdrawals are open while your membership is active; "
+                "your balance is kept in the meantime.")
     if pending(state, chat_id):
         return "You already have a withdrawal request waiting. You'll get a message here once it's handled."
     bal = balance(state, chat_id)
@@ -174,8 +205,8 @@ def details_text(req: dict) -> str:
     return f"USDT ({req['network']}) · {req['address']}"
 
 
-def make_request(state, chat_id, method: str, details: dict, now: float | None = None) -> dict:
-    why = can_withdraw(state, chat_id)
+def make_request(state, chat_id, method: str, details: dict, now: float | None = None, active: bool = True) -> dict:
+    why = can_withdraw(state, chat_id, active)
     if why:
         raise ValueError(why)
     amt = balance(state, chat_id)
