@@ -18,6 +18,37 @@ from sports import find_arbs, group_events
 log = logging.getLogger("scan")
 
 
+def edge_cap(d) -> float:
+    return float(config.MAX_BOOST_EDGE_PCT if d.kind == "boost" else config.MAX_EDGE_PCT)
+
+
+def is_suspect(d) -> bool:
+    return d.kind in ("sport", "boost") and float(d.margin) > edge_cap(d)
+
+
+def suspect_info(d) -> dict:
+    legs = []
+    for lg in getattr(d, "legs", []) or []:
+        r = lg.rec
+        legs.append({"book": r.book, "event": f"{r.home} vs {r.away}", "tournament": r.tournament,
+                     "start": r.start_utc.isoformat(timespec="minutes"), "market": r.market, "line": r.line,
+                     "outcome": r.outcome, "odds": r.odds})
+    return {"title": d.title, "margin": round(float(d.margin), 2), "kind": d.kind, "legs": legs,
+            "reason": f"edge over {edge_cap(d):g}%: not queued (likely two different events or a bad price)"}
+
+
+def split_suspects(deals: list) -> tuple[list, list]:
+    """Sanity cap: an edge over config.MAX_EDGE_PCT never reaches the review queue."""
+    ok, bad = [], []
+    for d in deals:
+        if is_suspect(d):
+            bad.append(suspect_info(d))
+            log.warning("suspect edge %.1f%% held back: %s", d.margin, d.title)
+        else:
+            ok.append(d)
+    return ok, bad
+
+
 class Scanner:
     def __init__(self, relay: RelayCache | None = None):
         self.relay = relay if relay is not None else RelayCache()
@@ -25,6 +56,7 @@ class Scanner:
         self.books = [cls() for cls in ALL]
         self.other_status: dict = {}
         self.deals: list = []
+        self.suspects: list = []    # edges over config.MAX_EDGE_PCT: never queued, shown to the owner in /diag
         self.last_scan: dict = {}
         self.lock = asyncio.Lock()
         self.fx = (fx.FALLBACK, False)
@@ -172,6 +204,7 @@ class Scanner:
                 recs = [r for rs in results for r in rs]
                 events = group_events(recs)
                 deals = find_arbs(events, min_margin=min_margin)
+                deals, self.suspects = split_suspects(deals)
                 sport_requests = http.used
             finally:
                 await http.close()
@@ -205,7 +238,8 @@ class Scanner:
             self.last_scan = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                               "seconds": round(time.time() - started, 1), "prices": len(recs),
                               "events": len(events), "sport_requests": sport_requests,
-                              "deals": len(self.deals), "relay": dict(self.relay_used)}
+                              "deals": len(self.deals), "suspect": len(self.suspects),
+                              "relay": dict(self.relay_used)}
             return self.last_scan
 
     async def refresh(self, deal, progress=None):

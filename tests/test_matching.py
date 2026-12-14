@@ -25,3 +25,4 @@ def test_same_event_time_window_and_swap():
     assert same_event("Alex Pereira", "Sergei Pavlovich", T, "Alex Pereira", "Sergei Pavlovich",
                       T + timedelta(minutes=45)) is None
     assert same_event("Chelsea", "Arsenal", T, "Chelsea U21", "Everton", T) is None
+    assert same_event("Chelsea", "Arsenal", T, "Chelsea U21", "Arsenal U21", T, sport="football") is None

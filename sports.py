@@ -49,7 +49,8 @@ def group_events(recs: list[OddsRec]) -> list[Event]:
             for ev in events:
                 if ev.sport != r.sport:
                     continue
-                how = same_event(ev.home, ev.away, ev.start, r.home, r.away, r.start_utc)
+                how = same_event(ev.home, ev.away, ev.start, r.home, r.away, r.start_utc, sport=r.sport,
+                                 league1=ev.tournament or "", league2=r.tournament or "")
                 if how:
                     found = (ev, how)
                     break

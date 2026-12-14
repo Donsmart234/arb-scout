@@ -71,6 +71,10 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
                          for k, v in scanner.relay.data.items()},
                "books": {b.name: b.status for b in scanner.books},
                "book_status": scanner.book_status(),
+               "suspect": scanner.suspects,
+               "queue": [{"num": d.num, "title": d.title, "margin": round(float(d.margin), 2),
+                          "status": __import__("plays").status(state, d)} for d in scanner.deals
+                         if d.kind in ("sport", "boost")][:30],
                "other": {k: v.get("status") for k, v in scanner.other_status.items()},
                "last_scan": scanner.last_scan}
         if app is not None and state.owner is not None:

@@ -61,6 +61,10 @@ def publish(state, d, scanner, now: float | None = None) -> dict:
         raise ValueError("only sports deals can be published")
     if not fresh(d, scanner, now):
         raise ValueError("prices are over 20 min old. Re-check the odds first")
+    from scanner import edge_cap, is_suspect
+    if is_suspect(d):
+        raise ValueError(f"edge over {edge_cap(d):g}% looks wrong (different events or a bad price); "
+                         "not published")
     if status(state, d) == "published":
         raise ValueError("already published")
     _prune(state, now)

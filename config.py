@@ -45,6 +45,8 @@ REF_MIN_WITHDRAW_NGN = _f("REF_MIN_WITHDRAW_NGN", 1000)
 USD_NGN_RATE = _f("USD_NGN_RATE", 1500)
 
 MIN_START_MIN = 10
+MAX_EDGE_PCT = _f("MAX_EDGE_PCT", 15)   # pure arb above this is almost always a bad join or a stale/void price
+MAX_BOOST_EDGE_PCT = _f("MAX_BOOST_EDGE_PCT", 30)   # Stake boost plays run ~20% by design (UFC 335: 19-21%)
 MAX_START_H = 72
 SPORT_REQUEST_BUDGET = 200
 CONCURRENCY = 4
