@@ -171,3 +171,35 @@ def test_stars_checkout_in_mini_app(monkeypatch):
     asyncio.run(run())
     page = open(miniapp.PAGE if hasattr(miniapp, "PAGE") else "webapp/index.html").read()
     assert "openInvoice" in page and "/api/stars/invoice" in page
+
+
+def test_admin_button_opens_admin_tab_via_query(monkeypatch):
+    import admin
+    monkeypatch.setattr(config, "PUBLIC_URL", "https://x.example")
+    assert admin.app_url("admin") == "https://x.example/app?tab=admin" and "#" not in admin.app_url("admin")
+    assert admin.app_url() == "https://x.example/app"
+    html = miniapp.page_html()
+    assert 'URLSearchParams(location.search).get("tab")' in html and 'id="admin"' in html
+    assert 'location.hash' in html and 'api("/api/admin")' in html
+
+
+def test_admin_api_is_owner_only(monkeypatch):
+    monkeypatch.setattr(config, "TELEGRAM_BOT_TOKEN", TOKEN)
+
+    async def run():
+        st, sc = State(), FakeScanner()
+        st.owner = 42
+        await sc.scan(st)
+
+        async def do_scan(progress=None):
+            return {}
+
+        w = web.Application()
+        miniapp.routes(w, st, sc, do_scan)
+        async with TestClient(TestServer(w)) as c:
+            assert (await c.get("/api/admin")).status == 403
+            assert (await c.get("/api/admin", headers={"X-Init-Data": sign(7)})).status == 403
+            j = await (await c.get("/api/admin", headers={"X-Init-Data": sign(42)})).json()
+            assert j["ok"] and j["admin"] and j["min"] == float(st["min"]) and "members" in j and "review" in j
+            assert (await c.get("/app?tab=admin")).status == 200
+    asyncio.run(run())

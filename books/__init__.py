@@ -9,7 +9,5 @@ from books.betking import BetKing
 from books.nairabet import Nairabet
 from books.bangbet import BangBet
 from books.onexfamily import TwentyTwoBet, Melbet
-from books.parimatch import Parimatch
 
-ALL = [SportyBet, Stake, MSport, Betway, OneXBet, Bet9ja, MetaWin, BetKing, Nairabet, BangBet, TwentyTwoBet, Melbet,
-       Parimatch]
+ALL = [SportyBet, Stake, MSport, Betway, OneXBet, Bet9ja, MetaWin, BetKing, Nairabet, BangBet, TwentyTwoBet, Melbet]

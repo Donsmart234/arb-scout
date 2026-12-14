@@ -90,8 +90,6 @@ PROBES = (
             url="https://melbet.com/service-api/LineFeed/Get1x2_VZip?sports=1&count=5&lng=en&mode=4&country=132"),
        dict(name="melbet ng", method="GET",
             url="https://melbet.ng/service-api/LineFeed/Get1x2_VZip?sports=1&count=5&lng=en&mode=4&country=132"),
-       dict(name="parimatch ng", method="GET", url="https://parimatch.ng/",
-            headers=dict(BROWSER, Accept="text/html,*/*;q=0.8")),
        dict(name="egress ip", method="GET", url="https://api.ipify.org?format=json")]
 )
 

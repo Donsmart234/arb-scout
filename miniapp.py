@@ -166,6 +166,17 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
         await auto_settle()
         return web.json_response(payload())
 
+    async def admin_h(r):
+        """Admin view of the Mini App (opened from /admin with ?tab=admin): owner only, checked on the server."""
+        if not owner(r):
+            return web.json_response({"ok": False, "error": "private"}, status=403)
+        import admin
+        on = [b for b in scanner.books if b.ok]
+        return web.json_response({"ok": True, "admin": True, **admin.summary(state, scanner),
+                                  "min": float(state["min"]), "bank": float(state["bank"]),
+                                  "books_on": len(on), "books_total": len(scanner.books),
+                                  "last_scan": scanner.last_scan.get("at")})
+
     async def set_bank(r):
         if not owner(r):
             return web.json_response({"ok": False, "error": "private"}, status=403)
@@ -435,6 +446,7 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
     w.router.add_post("/api/stars/terms", stars_terms)
     w.router.add_post("/api/stars/invoice", stars_invoice)
     w.router.add_post("/api/review", review)
+    w.router.add_get("/api/admin", admin_h)
     w.router.add_get("/api/preview", preview_h)
     w.router.add_post("/api/bets/slips", bet_slips)
     w.router.add_post("/api/bets/import", bet_import)

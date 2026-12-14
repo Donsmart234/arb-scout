@@ -27,7 +27,11 @@ MSG_PREFIX = "arbscout-state-msg:"
 STATE_ID = "arb:state"
 DEFAULTS = {"bank": config.BANK_NGN, "min": config.MIN_MARGIN, "cbank": config.CBANK_USD,
             "crypto": config.CRYPTO_ON, "nft": config.NFT_ON, "sent": {}, "pin_id": None,
-            "list_msg": None, "scan_msg": None, "bets": [], "subs": {}, "payinfo": "", "refs": {}, "plays": {}}
+            "list_msg": None, "scan_msg": None, "bets": [], "subs": {}, "payinfo": "", "refs": {}, "plays": {},
+            "min_v": 1}
+# min_v: version of the saved minimum margin. Saved state from before v1 (2% era) is moved to MIN_MARGIN_V1 once.
+MIN_V = 1
+MIN_MARGIN_V1 = 1.0
 MAX_SENT = 50
 SENT_TTL = 4 * 86400
 
@@ -51,6 +55,7 @@ class State:
     def __init__(self, path: str | None = None, store=None):
         self.owner: int | None = int(config.OWNER_CHAT_ID) if config.OWNER_CHAT_ID.lstrip("-").isdigit() else None
         self.data = copy.deepcopy(DEFAULTS)
+        self.data["min"] = min(float(self.data["min"]), MIN_MARGIN_V1)   # a stale MIN_MARGIN=2 env var can't undo it
         self.path = Path(path) if path else None
         self.bot = None
         self.store = store if store is not None else (None if path else Store())
@@ -76,7 +81,18 @@ class State:
         for k in DEFAULTS:
             if k in d and k != "pin_id":
                 self.data[k] = d[k]
+        self.migrate(d)
         self.enforce_flags()
+
+    def migrate(self, d: dict):
+        """Owner lowered the sure-bet minimum from 2% to 1% (2026-12-14): saved state older than min_v 1 gets 1%."""
+        try:
+            v = int(d.get("min_v") or 0)
+        except (TypeError, ValueError):
+            v = 0
+        if v < MIN_V:
+            self.data["min"] = MIN_MARGIN_V1
+            self.data["min_v"] = MIN_V
 
     def enforce_flags(self):
         """Saved state may still say crypto/nft = True from before; the config flags win, so they are never scanned."""

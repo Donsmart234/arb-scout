@@ -1,4 +1,4 @@
-"""BetKing, Nairabet, BangBet, 22Bet, Melbet, Parimatch: parsers, start times, relay freshness and status."""
+"""BetKing, Nairabet, BangBet, 22Bet, Melbet: parsers, start times, relay freshness and status."""
 import asyncio
 import copy
 import time
@@ -8,7 +8,6 @@ import pytest
 
 import relay
 from books import bangbet, betking, nairabet, onexbet
-from books.parimatch import Parimatch
 from conftest import load
 from net import Blocked
 from scanner import Scanner
@@ -86,7 +85,7 @@ def test_betking_iso_item_date_uses_parse_start():
     assert betking.parse({"AreaMatches": [{"SportID": 1, "Items": [item]}]})[0].start_utc == start
 
 
-# ---------------- BangBet, 22Bet, Melbet, Parimatch
+# ---------------- BangBet, 22Bet, Melbet
 def test_bangbet_fixtures():
     for g in (0, 3, 5):
         recs = bangbet.parse("football", load(f"bangbet_football_g{g}.json"))
@@ -97,11 +96,6 @@ def test_onex_family_fixtures():
     a = onexbet.parse("football", load("onex22_football.json"), "https://22bet.com", book="22Bet")
     b = onexbet.parse("football", load("melbet_football.json"), "https://melbet.com", book="Melbet")
     assert a and b and {r.book for r in a} == {"22Bet"} and {r.book for r in b} == {"Melbet"}
-
-
-def test_parimatch_report_only():
-    with pytest.raises(Blocked, match="closed"):
-        asyncio.run(Parimatch().fetch(None))
 
 
 # ---------------- relay freshness + status

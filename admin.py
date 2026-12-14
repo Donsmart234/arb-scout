@@ -27,21 +27,31 @@ def is_owner(state, chat_id) -> bool:
 
 
 def app_url(tab: str = "") -> str:
+    """Mini App link. The tab goes in the query string: Telegram replaces the URL hash with #tgWebAppData=...,
+    so a #tab would be lost. The page still reads a #tab as a fallback."""
     if not config.PUBLIC_URL.startswith("https://"):
         return ""
-    return f"{config.PUBLIC_URL}/app" + (f"#{tab}" if tab else "")
+    return f"{config.PUBLIC_URL}/app" + (f"?tab={tab}" if tab else "")
 
 
 def pending_review(state, scanner) -> list:
     return [d for d in scanner.deals if d.kind in plays.SPORT_KINDS and plays.status(state, d) == "new"]
 
 
-def home_view(state, scanner):
+def summary(state, scanner) -> dict:
+    """Owner dashboard numbers, shared by the /admin message and the Mini App Admin view."""
     now = time.time()
-    act = sum(1 for v in subs.subs(state).values() if float(v.get("until") or 0) > now)
-    unm = len(pay.p(state)["unm"])
-    wd = len(refs.refs(state)["wd"])
-    rev = len(pending_review(state, scanner))
+    return {"members": sum(1 for v in subs.subs(state).values() if float(v.get("until") or 0) > now),
+            "review": len(pending_review(state, scanner)),
+            "unmatched": len(pay.p(state)["unm"]),
+            "withdrawals": len(refs.refs(state)["wd"]),
+            "revenue_7d": stars.stars(stars.revenue(state, 7)),
+            "revenue_7d_usdt": pay.usdt(subs.revenue(state, 7)) if stars.usdt_on(state) else None}
+
+
+def home_view(state, scanner):
+    sm = summary(state, scanner)
+    act, rev, unm, wd = sm["members"], sm["review"], sm["unmatched"], sm["withdrawals"]
     text = (f"<b>{esc(config.BRAND)} · Admin</b>\n\n"
             f"Members active: <b>{act}</b> · Review queue: <b>{rev}</b>\n"
             f"Unmatched payments: <b>{unm}</b> · Withdrawals waiting: <b>{wd}</b>\n"
@@ -232,7 +242,7 @@ PROMPTS = {"grant": "Send: <code>user_id days</code> (e.g. <code>12345 14</code>
            "romonthly": "Send the Monthly launch price in Stars (e.g. <code>1000</code>).",
            "loyalty": "Send the loyalty discount in Stars (e.g. <code>75</code>).",
            "bank": "Send your bank in naira (e.g. <code>70000</code>).",
-           "min": "Send the minimum margin in % (e.g. <code>2</code>)."}
+           "min": "Send the minimum margin in % (e.g. <code>1</code>)."}
 
 
 async def apply_value(bot, state, kind: str, raw: str) -> str:

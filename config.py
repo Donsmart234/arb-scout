@@ -17,7 +17,7 @@ PORT = int(os.environ.get("PORT", "0") or 0)
 TZ = os.environ.get("TZ_NAME", "Africa/Lagos")
 
 BANK_NGN = _f("BANK_NGN", 70000)
-MIN_MARGIN = _f("MIN_MARGIN", 2)                 # % worst-case return for sports arbs
+MIN_MARGIN = _f("MIN_MARGIN", 1)                 # % worst-case return for sports arbs (owner lowered 2 -> 1, 2026-12-14)
 CBANK_USD = _f("CBANK_USD", 50)
 MIN_CRYPTO_MARGIN = _f("MIN_CRYPTO_MARGIN", 1)   # % net
 MIN_P2P_MARGIN = _f("MIN_P2P_MARGIN", 1.5)       # % net

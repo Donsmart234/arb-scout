@@ -26,4 +26,4 @@ services:
       - key: BANK_NGN
         value: "70000"
       - key: MIN_MARGIN
-        value: "2"
+        value: "1"

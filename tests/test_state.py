@@ -38,3 +38,17 @@ def test_full_dedupe_fits_one_telegram_message():
     for i in range(200):
         mark_sent(s["sent"], f"boost|sr:match:{77426592 + i}|WIN2|2.5", 12.34, now=1797000000 + i)
     assert len(s.compact()) < 4096
+
+
+def test_min_margin_is_one_percent_and_old_saved_two_percent_migrates():
+    import config
+    assert config.MIN_MARGIN == 1 and config.MAX_EDGE_PCT == 15 and config.MAX_BOOST_EDGE_PCT == 30
+    assert State()["min"] == 1
+    old = State()
+    assert old.load_dict({"bank": 70000, "min": 2}) is None   # saved before the 1% change: no min_v
+    assert old["min"] == 1 and old["min_v"] == 1 and old["bank"] == 70000
+    s = State()
+    s["min"] = 3                                             # an owner setting saved after the change is kept
+    s2 = State()
+    s2.load_text(s.compact())
+    assert s2["min"] == 3
