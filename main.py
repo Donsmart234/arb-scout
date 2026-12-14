@@ -72,6 +72,7 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
                "books": {b.name: b.status for b in scanner.books},
                "book_status": scanner.book_status(),
                "suspect": scanner.suspects,
+               "stake_boosts": scanner.stake_boosts(),
                "queue": [{"num": d.num, "title": d.title, "margin": round(float(d.margin), 2),
                           "status": __import__("plays").status(state, d)} for d in scanner.deals
                          if d.kind in ("sport", "boost")][:30],

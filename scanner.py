@@ -92,6 +92,16 @@ class Scanner:
                            "last_scan": b.last_scan.isoformat(timespec="seconds") if b.last_scan else None}
         return out
 
+    def stake_boosts(self) -> str:
+        """/diag line: 'ok, N boosts' or 'blocked (reason)'. Source: Stake's public GraphQL fixture incentives
+        (type ENHANCED_PRICE); Stake's promotions page is behind a Cloudflare challenge, so it is not read."""
+        b = next((x for x in self.books if x.name == "Stake"), None)
+        if b is None or b.ok is None:
+            return "not scanned"
+        if not b.ok:
+            return f"blocked ({b.status[:120]})"
+        return f"ok, {int(getattr(b, 'boosts', 0) or 0)} boosts"
+
     def book(self, name):
         return next(b for b in self.books if b.name == name)
 
@@ -146,6 +156,8 @@ class Scanner:
             b.ok, b.count, b.last_error = True, len(recs), ""
             b.events = len({r.event_key or (r.home, r.away) for r in recs})
             b.status = f"ok: {b.events} events, {len(recs)} prices" + (f" · {via}" if via else "")
+            if b.name == "Stake":
+                b.boosts = len({(r.event_key or (r.home, r.away), r.market, r.line) for r in recs if r.boosted})
             if via:
                 self.relay_used[b.name] = via
             if getattr(b, "note", ""):
@@ -162,7 +174,8 @@ class Scanner:
         except Blocked as e:
             b.ok, b.count, b.status = False, 0, f"blocked ({e})"
             if b.name in PHONE_ONLY and "stale" not in str(e):
-                b.status = "Nigeria only: turn on phone relay"
+                b.status = ("Nigeria only: turn on phone relay" if b.name != "Nairabet"
+                            else "server blocked (HTTP 403): turn on phone relay")
                 err = self.relay.errors.get(b.name)
                 if err and time.time() - err[0] < 3600:
                     b.status = f"phone relay could not read it: {err[1][:300]}"

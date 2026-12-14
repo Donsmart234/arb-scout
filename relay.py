@@ -20,7 +20,8 @@ SOURCES = ("Stake", "SportyBet", "Binance", "Bybit P2P", "Bet9ja", "1xBet", "Bet
            "22Bet", "Melbet")
 MAX_AGE_S = 60 * 60            # crypto rates: an hour at most
 ODDS_SOURCES = ("Stake", "SportyBet", "Bet9ja", "1xBet", "BetKing", "BangBet", "Nairabet", "22Bet", "Melbet")
-PHONE_ONLY = ("Bet9ja", "1xBet", "BetKing")   # Nigeria-only books: Render can't read them, only the phone relay
+PHONE_ONLY = ("Bet9ja", "1xBet", "BetKing", "Nairabet")   # Render can't read them (geo/WAF): phone relay
+# Nairabet's Altenar feed answers Render's IP with a Cloudflare 403 (2026-12-14); it is not Nigeria-only.
 ODDS_MAX_AGE_S = 20 * 60       # bookie odds move fast: older copies give false arbs, so never use them
 STALE_S = 30 * 60              # older than this: on-demand /scan may ask GitHub for a fresh run
 VOLATILE_KEYS = ("amount", "transAmount")   # bankroll-dependent filters the server applies itself

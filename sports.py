@@ -126,6 +126,6 @@ def _deal(kind, ev, mk, line, legs, m, notes) -> Deal:
              legs=[Leg(rec=r) for r in legs],
              data={"sport": ev.sport, "market": mk, "line": line, "event_id": ev.id, "tournament": ev.tournament,
                    "market_label": MARKET_LABEL[mk] + (f" {line}" if line else ""), "notes": list(notes)})
-    if m > (40 if kind == "boost" else 15):
+    if m > (30 if kind == "boost" else 15):
         d.data["notes"].append("Unusually high margin: double-check it is the same event and market on each book.")
     return d

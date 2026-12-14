@@ -5,7 +5,12 @@ market id) but NOT which outcome is boosted nor the boosted price. On 2026-12-12
 1.5 x the normal price (Pereira 2.48->3.72, Pavlovich 1.57->2.35, Oliveira 1.66->2.49, Lopes 2.29->3.44),
 so the boosted price is ESTIMATED as floor(normal x STAKE_BOOST_FACTOR, 2 dp). When fewer incentives than
 outcomes exist we cannot tell which side is boosted, so each outcome becomes a 'possible boost' leg and the
-alert says to confirm on the Stake slip."""
+alert says to confirm on the Stake slip.
+
+Checked 2026-12-14: the public GraphQL Incentive type has only id, type, market, startDate, endDate, name (no outcome,
+price, % or cap; introspection is off). Stake's promotions pages (e.g. "UEFA Champions League (+50% boost)" lists)
+sit behind a Cloudflare challenge from datacenter IPs and load from a CMS with no public dataset, so they are not
+read. Boost legs pair with other books through the normal strict event match; caps come from config by sport."""
 from __future__ import annotations
 
 import math

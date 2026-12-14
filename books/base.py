@@ -35,6 +35,7 @@ class Book:
         self.events = 0
         self.last_error = ""
         self.last_scan = None
+        self.boosts = 0
 
     async def fetch(self, http, sports=SPORTS) -> list:
         raise NotImplementedError
