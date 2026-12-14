@@ -1,7 +1,7 @@
 """Relay fetcher, run on a GitHub Actions runner (or any machine the sources accept).
 
-Fetches the public JSON of the sources that block the Render server (Stake, SportyBet, Binance spot tickers,
-Bybit P2P) with the same polite client the bot uses, records the raw responses and POSTs them (gzip JSON) to
+Fetches the public JSON of the sources that block the Render server (Stake, SportyBet, Bet9ja, 1xBet, BetKing and
+the other books in relay.SOURCES, Binance spot tickers, Bybit P2P) with the same polite client the bot uses, records the raw responses and POSTs them (gzip JSON) to
 <ARB_SCOUT_URL>/ingest with the X-Scan-Token header. No proxies, no captcha/challenge solving: a source that
 blocks the runner too is simply skipped and reported.
 
@@ -22,13 +22,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import aiohttp  # noqa: E402
 
+from books.bangbet import BangBet  # noqa: E402
 from books.bet9ja import Bet9ja  # noqa: E402
+from books.betking import BetKing  # noqa: E402
+from books.nairabet import Nairabet  # noqa: E402
+from books.onexfamily import Melbet, TwentyTwoBet  # noqa: E402
 from books.onexbet import OneXBet  # noqa: E402
 from books.sportybet import SportyBet  # noqa: E402
 from books.stake import Stake  # noqa: E402
 from markets import cex, p2p  # noqa: E402
 from relay import SOURCES, RecordingHttp  # noqa: E402
 
+BOOKS = {"Stake": Stake, "SportyBet": SportyBet, "Bet9ja": Bet9ja, "1xBet": OneXBet, "BetKing": BetKing,
+         "BangBet": BangBet, "Nairabet": Nairabet, "22Bet": TwentyTwoBet, "Melbet": Melbet}
 BINANCE_KEEP = ("symbol", "bidPrice", "askPrice", "bidQty", "askQty", "quoteVolume")
 
 
@@ -43,8 +49,8 @@ async def grab(name: str) -> tuple[list, str]:
     http = RecordingHttp(budget=200, trim=trim_binance if name == "Binance" else None)
     t0 = time.time()
     try:
-        if name in ("Stake", "SportyBet", "Bet9ja", "1xBet"):
-            book = {"Stake": Stake, "SportyBet": SportyBet, "Bet9ja": Bet9ja, "1xBet": OneXBet}[name]()
+        if name in BOOKS:
+            book = BOOKS[name]()
             recs = await book.fetch(http)
             msg = f"{len(recs)} prices"
         elif name == "Binance":

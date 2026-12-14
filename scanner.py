@@ -12,7 +12,7 @@ import fx
 from books import ALL
 from markets import cex, nft, p2p
 from net import Blocked, BudgetExceeded, Http
-from relay import RelayCache, age_text
+from relay import PHONE_ONLY, RelayCache, age_text
 from sports import find_arbs, group_events
 
 log = logging.getLogger("scan")
@@ -40,6 +40,24 @@ class Scanner:
             st = self.other_status.get(k)
             if st and (not st.get("ok") or "via relay" in st.get("status", "")):
                 out.append(k)
+        return out
+
+    def book_status(self) -> dict:
+        """Per book: ok / stale / blocked / off / not scanned, with event and price counts (for /diag)."""
+        out = {}
+        for b in self.books:
+            st = b.status or ""
+            if b.ok:
+                k = "ok"
+            elif b.ok is None:
+                k = "off" if "switched off" in st else "not scanned"
+            elif "stale" in st:
+                k = "stale"
+            else:
+                k = "blocked"
+            out[b.name] = {"status": k, "events": int(getattr(b, "events", 0) or 0) if b.ok else 0,
+                           "prices": int(b.count or 0) if b.ok else 0, "detail": st[:200],
+                           "last_scan": b.last_scan.isoformat(timespec="seconds") if b.last_scan else None}
         return out
 
     def book(self, name):
@@ -111,7 +129,7 @@ class Scanner:
             return recs
         except Blocked as e:
             b.ok, b.count, b.status = False, 0, f"blocked ({e})"
-            if b.name in ("Bet9ja", "1xBet") and "stale" not in str(e):
+            if b.name in PHONE_ONLY and "stale" not in str(e):
                 b.status = "Nigeria only: turn on phone relay"
                 err = self.relay.errors.get(b.name)
                 if err and time.time() - err[0] < 3600:

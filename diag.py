@@ -70,6 +70,28 @@ PROBES = (
        dict(name="bet9ja", method="GET",
             url="https://sports.bet9ja.com/desktop/feapi/PalimpsestAjax/GetEventsInDailyBundleV3?DISP=0"
                 "&v_cache_version=1"),
+       dict(name="betking popular", method="GET",
+            url="https://sportsapicdn-desktop.betking.com/api/feeds/prematch/mostpopularsports/en/1/7/5/",
+            headers=dict(BROWSER, Origin="https://www.betking.com", Referer="https://www.betking.com/")),
+       dict(name="nairabet altenar", method="GET",
+            url="https://sb2frontend-altenar2.biahosted.com/api/widget/GetEvents?culture=en-GB&timezoneOffset=-60"
+                "&integration=nairabet&deviceType=1&numFormat=en-GB&countryCode=NG&eventCount=0&sportId=66",
+            headers=dict(BROWSER, Origin="https://nairabet.com", Referer="https://nairabet.com/")),
+       dict(name="bangbet match list", method="POST", url="https://bet-api.bangbet.com/api/bet/match/list",
+            headers=dict(BROWSER, Origin="https://www.bangbet.com", Referer="https://www.bangbet.com/"),
+            body={"sportId": "sr:sport:1", "producer": 3, "position": 17, "page": 1, "pageSize": 5, "timeZone": "+1",
+                  "dataGroup": False, "sortType": 2, "country": "ng", "showMarket": True, "highLight": False,
+                  "groupIndex": 0}),
+       dict(name="22bet com", method="GET",
+            url="https://22bet.com/service-api/LineFeed/Get1x2_VZip?sports=1&count=5&lng=en&mode=4&country=132"),
+       dict(name="22bet ng", method="GET",
+            url="https://22bet.ng/service-api/LineFeed/Get1x2_VZip?sports=1&count=5&lng=en&mode=4&country=132"),
+       dict(name="melbet com", method="GET",
+            url="https://melbet.com/service-api/LineFeed/Get1x2_VZip?sports=1&count=5&lng=en&mode=4&country=132"),
+       dict(name="melbet ng", method="GET",
+            url="https://melbet.ng/service-api/LineFeed/Get1x2_VZip?sports=1&count=5&lng=en&mode=4&country=132"),
+       dict(name="parimatch ng", method="GET", url="https://parimatch.ng/",
+            headers=dict(BROWSER, Accept="text/html,*/*;q=0.8")),
        dict(name="egress ip", method="GET", url="https://api.ipify.org?format=json")]
 )
 

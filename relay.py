@@ -14,9 +14,13 @@ import time
 from net import Blocked, Http
 
 log = logging.getLogger("relay")
-SOURCES = ("Stake", "SportyBet", "Binance", "Bybit P2P", "Bet9ja", "1xBet")   # Bet9ja only from a Nigerian phone relay
+# The first four keep their order (stale() default). Bet9ja, 1xBet and BetKing only answer a Nigerian connection
+# (phone relay); the others can fall back on relayed copies when Render's own fetch is refused.
+SOURCES = ("Stake", "SportyBet", "Binance", "Bybit P2P", "Bet9ja", "1xBet", "BetKing", "BangBet", "Nairabet",
+           "22Bet", "Melbet")
 MAX_AGE_S = 60 * 60            # crypto rates: an hour at most
-ODDS_SOURCES = ("Stake", "SportyBet", "Bet9ja", "1xBet")
+ODDS_SOURCES = ("Stake", "SportyBet", "Bet9ja", "1xBet", "BetKing", "BangBet", "Nairabet", "22Bet", "Melbet")
+PHONE_ONLY = ("Bet9ja", "1xBet", "BetKing")   # Nigeria-only books: Render can't read them, only the phone relay
 ODDS_MAX_AGE_S = 20 * 60       # bookie odds move fast: older copies give false arbs, so never use them
 STALE_S = 30 * 60              # older than this: on-demand /scan may ask GitHub for a fresh run
 VOLATILE_KEYS = ("amount", "transAmount")   # bankroll-dependent filters the server applies itself

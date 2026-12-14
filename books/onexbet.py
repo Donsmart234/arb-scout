@@ -16,7 +16,7 @@ SPORT_IDS = {"football": 1, "basketball": 3, "tennis": 4, "boxing": 9, "mma": 56
 URL_SPORT = {"football": "football", "basketball": "basketball", "tennis": "tennis", "boxing": "boxing", "mma": "mma"}
 
 
-def parse(sport: str, payload: dict, host: str = HOSTS[0]) -> list[OddsRec]:
+def parse(sport: str, payload: dict, host: str = HOSTS[0], book: str = "1xBet") -> list[OddsRec]:
     out = []
     for g in payload.get("Value") or []:
         if not g.get("O1") or not g.get("O2") or not g.get("S"):
@@ -44,7 +44,7 @@ def parse(sport: str, payload: dict, host: str = HOSTS[0]) -> list[OddsRec]:
             else:
                 continue
             if oc:
-                out.append(OddsRec("1xBet", None, sport, g["O1"], g["O2"], start, mk, line, oc, float(c),
+                out.append(OddsRec(book, None, sport, g["O1"], g["O2"], start, mk, line, oc, float(c),
                                    url=url, currency="NGN", tournament=g.get("L", "")))
     return out
 

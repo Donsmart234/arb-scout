@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Arbix phone relay (Termux on Android).
-# Your phone is on a Nigerian connection, which Stake, SportyBet and Bet9ja accept. Every 10 minutes this reads
-# Stake, SportyBet, Bet9ja and 1xBet public odds and sends them to your Arbix server, so every scan uses fresh prices.
+# Your phone is on a Nigerian connection, which Stake, SportyBet, Bet9ja and BetKing accept. Every 10 minutes this
+# reads Stake, SportyBet, Bet9ja, 1xBet and BetKing public odds and sends them to your Arbix server, so every scan uses fresh prices.
 # Read-only: no bets, no logins, no wallets. Stop it any time with Ctrl+C or by closing Termux.
 #
 # Install (the full command with your token is in the Arbix app, Sources, Phone relay):
@@ -58,6 +58,6 @@ cd "$DIR"
 while true; do
   git pull -q --ff-only >/dev/null 2>&1 || true
   echo "---- $(date '+%H:%M:%S')"
-  ARB_SCOUT_URL="$ARB_URL" SCAN_TOKEN="$ARB_TOKEN" python scripts/remote_fetch.py --only Stake,SportyBet,Bet9ja,1xBet || true
+  ARB_SCOUT_URL="$ARB_URL" SCAN_TOKEN="$ARB_TOKEN" python scripts/remote_fetch.py --only Stake,SportyBet,Bet9ja,1xBet,BetKing || true
   sleep 600
 done
