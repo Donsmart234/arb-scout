@@ -135,7 +135,12 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
         import subs
         return await subs.on_published(app.bot, state, scanner, deal)
 
-    miniapp.routes(w, state, scanner, app_scan, get_username=bot_username, publish_hook=publish_hook)
+    async def invoice_link(chat_id, plan):
+        import subs
+        return await subs.star_invoice_link(app.bot, state, chat_id, plan)
+
+    miniapp.routes(w, state, scanner, app_scan, get_username=bot_username, publish_hook=publish_hook,
+                   invoice_link=invoice_link if app is not None else None)
     w.router.add_post("/ingest", ingest)
     w.router.add_get("/diag", diag_h)
     w.router.add_get("/health", health)
@@ -193,11 +198,11 @@ async def run():
     await app.start()
     if webhook:
         await app.bot.set_webhook(config.PUBLIC_URL + WEBHOOK_PATH, secret_token=secret_token(),
-                                  allowed_updates=["message", "callback_query"])
+                                  allowed_updates=["message", "callback_query", "pre_checkout_query"])
         log.info("webhook mode")
     else:
         await app.bot.delete_webhook()
-        await app.updater.start_polling(allowed_updates=["message", "callback_query"])
+        await app.updater.start_polling(allowed_updates=["message", "callback_query", "pre_checkout_query"])
         log.info("polling mode")
 
     import subs as subs_mod

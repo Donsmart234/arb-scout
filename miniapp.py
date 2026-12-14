@@ -109,7 +109,7 @@ def settle_bet(bet: dict, result) -> dict:
     return bet
 
 
-def routes(w: web.Application, state, scanner, run_scan, get_username=None, publish_hook=None):
+def routes(w: web.Application, state, scanner, run_scan, get_username=None, publish_hook=None, invoice_link=None):
     """run_scan(progress): coroutine running a full scan + alerts with a ScanLog, returns summary dict."""
     cur = {"log": None, "task": None}
 
@@ -316,7 +316,16 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
         out["added"] = len(new)
         return web.json_response(out)
 
-    def pay_info():
+    def pay_info(uid=None):
+        import stars
+        import subs
+        if not stars.usdt_on(state):
+            sub = subs.subs(state).get(str(uid)) if uid else None
+            return {"method": "stars", "plans": stars.plans_json(state, sub), "terms": stars.TERMS_PLAIN,
+                    "accepted": stars.accepted(sub), "can_pay": bool(uid and invoice_link)}
+        return usdt_info()
+
+    def usdt_info():
         import pay
         out = []
         for k in pay.PLAN_ORDER:
@@ -325,7 +334,7 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
             out.append({"key": k, "name": pl["name"], "days": pl["days"], "price": pay.usdt(pay.base_price(pl)),
                         "list": pay.usdt(float(pl["price"])) if promo else None, "promo": promo,
                         "best": bool(pl.get("best")), "per": "month" if k == "monthly" else "2 weeks"})
-        return {"address": pay.address(state), "network": "BEP20 / BSC", "coin": "USDT", "plans": out,
+        return {"method": "usdt", "address": pay.address(state), "network": "BEP20 / BSC", "coin": "USDT", "plans": out,
                 "warning": "BEP20 / BSC network only. Sending USDT on any other network, or another coin, loses "
                            "the funds."}
 
@@ -353,7 +362,7 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
             "steps": [{"title": t, "text": d} for t, d in preview.steps()],
             "example": preview.example(state), "locked": preview.locked(state, scanner),
             "price": subs.price(state), "bot": uname.lstrip("@"),
-            "pay": pay_info(),
+            "pay": pay_info(uid),
             "stats": members.stats(state, uid) if uid and subs.active(state, uid) else None,
             "ref": {"pitch": refs.pitch(), "link": refs.link(uname, code) if code else ""},
             "pitch": subs.PITCH.format(brand=config.BRAND),
@@ -387,6 +396,44 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
                 log.warning("publish push failed: %s", type(e).__name__)
         return web.json_response(out)
 
+    async def stars_terms(r):
+        """A Telegram user accepts the membership terms (needed before the first Stars purchase)."""
+        import stars
+        import subs
+        user = check_init_data(r.headers.get("X-Init-Data", ""), config.TELEGRAM_BOT_TOKEN) or {}
+        if not user.get("id"):
+            return web.json_response({"ok": False, "error": "open this from Telegram"}, status=403)
+        stars.accept(subs.rec(state, user["id"]))
+        await state.save()
+        return web.json_response({"ok": True, "accepted": True})
+
+    async def stars_invoice(r):
+        """Invoice link for WebApp.openInvoice. Days are granted only on successful_payment in the bot."""
+        import stars
+        import subs
+        user = check_init_data(r.headers.get("X-Init-Data", ""), config.TELEGRAM_BOT_TOKEN) or {}
+        uid = user.get("id")
+        if not uid:
+            return web.json_response({"ok": False, "error": "open this from Telegram"}, status=403)
+        if stars.usdt_on(state) or invoice_link is None:
+            return web.json_response({"ok": False, "error": "Stars checkout is not available"}, status=409)
+        try:
+            plan = str((await r.json()).get("plan"))
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return web.json_response({"ok": False, "error": "bad request"}, status=400)
+        if plan not in stars.DEFAULT_PLANS:
+            return web.json_response({"ok": False, "error": "unknown plan"}, status=400)
+        if not stars.accepted(subs.subs(state).get(str(uid))):
+            return web.json_response({"ok": False, "error": "accept the terms first"}, status=409)
+        try:
+            link = await invoice_link(int(uid), plan)
+        except Exception as e:  # noqa: BLE001
+            log.warning("invoice link failed: %s", type(e).__name__)
+            return web.json_response({"ok": False, "error": "could not open the payment"}, status=502)
+        return web.json_response({"ok": True, "link": link})
+
+    w.router.add_post("/api/stars/terms", stars_terms)
+    w.router.add_post("/api/stars/invoice", stars_invoice)
     w.router.add_post("/api/review", review)
     w.router.add_get("/api/preview", preview_h)
     w.router.add_post("/api/bets/slips", bet_slips)

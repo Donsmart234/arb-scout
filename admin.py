@@ -15,6 +15,7 @@ import fmt
 import pay
 import plays
 import refs
+import stars
 import subs
 
 HTML = subs.HTML
@@ -44,7 +45,8 @@ def home_view(state, scanner):
     text = (f"<b>{esc(config.BRAND)} · Admin</b>\n\n"
             f"Members active: <b>{act}</b> · Review queue: <b>{rev}</b>\n"
             f"Unmatched payments: <b>{unm}</b> · Withdrawals waiting: <b>{wd}</b>\n"
-            f"Revenue 7 d: <b>{pay.usdt(subs.revenue(state, 7))} USDT</b>")
+            f"Revenue 7 d: <b>{stars.stars(stars.revenue(state, 7))}</b>"
+            + (f" · USDT {pay.usdt(subs.revenue(state, 7))}" if stars.usdt_on(state) else ""))
     rows = [[B("Scan now", callback_data="a:scan"), B(f"Review queue ({rev})", callback_data="a:rev")],
             [B("Subscribers", callback_data="a:subs"), B(f"Payments ({unm})", callback_data="a:pay")],
             [B("Pricing", callback_data="a:price"), B(f"Referrals ({wd})", callback_data="a:refs")],
@@ -84,9 +86,31 @@ def subs_view(state):
 
 
 def pay_view(state):
+    now = time.time()
+    lines = ["<b>Payments</b> · Telegram Stars", "",
+             f"Revenue: <b>{stars.stars(stars.revenue(state, 7))}</b> 7 d · <b>{stars.stars(stars.revenue(state, 30))}</b> 30 d"]
+    rec = stars.recent(state, 8)
+    if rec:
+        lines += ["", "<b>Recent Stars payments</b>"]
+        for cid, v in rec:
+            lines.append(f"• {subs.who(subs.rec(state, v['chat']), v['chat'])} · {stars.stars(v['amount'])} · "
+                         f"{esc(stars.plans(state)[v['plan']]['name'])} · {subs.until_text(float(v['at']))}"
+                         + (" · <b>refunded</b>" if v.get("refunded_at") else "")
+                         + f"\n  <code>{esc(cid)}</code>")
+        lines.append("<i>/refund charge_id refunds and removes the days.</i>")
+    else:
+        lines += ["", "<i>No Stars payments yet.</i>"]
+    lines += ["", "USDT checkout: " + ("<b>on</b>" if stars.usdt_on(state) else "off") + " · /usdt on|off"]
+    if not stars.usdt_on(state) and not pay.p(state)["unm"] and not any(v.get("pending_tx") for v in subs.subs(state).values()):
+        return "\n".join(lines), KB([BACK])
+    text, kb = usdt_pay_view(state)
+    return "\n".join(lines) + "\n\n" + text, kb
+
+
+def usdt_pay_view(state):
     d = pay.p(state)
     addr = pay.address(state)
-    lines = ["<b>Payments</b> · USDT BEP20", "",
+    lines = ["<b>USDT BEP20</b>", "",
              "Address: " + (f"<code>{addr}</code>" if addr else "<i>not set</i>"),
              "Auto-check: " + ("on" if pay.Rpc().enabled else "<i>off (NODEREAL_API_KEY not set): pasted hashes go to you</i>")]
     if d.get("poll_at"):
@@ -123,9 +147,11 @@ def pay_view(state):
 
 def price_view(state):
     ly = pay.loyalty(state)
-    lines = ["<b>Pricing</b>", ""] + [f"• {pay.plan_label(state, k)}" for k in pay.PLAN_ORDER]
-    lines += ["", f"Loyalty: " + (f"{pay.usdt(ly['off'])} USDT off after {ly['after']} paid periods in a row"
+    lines = ["<b>Pricing</b> · Telegram Stars", ""] + [f"• {stars.plan_label(state, k)}" for k in stars.PLAN_ORDER]
+    lines += ["", f"Loyalty: " + (f"{stars.stars(stars.loyalty_off(state))} off after {ly['after']} paid periods in a row"
                                   if ly["on"] else "off")]
+    if stars.usdt_on(state):
+        lines += ["", "<i>USDT checkout is on: /price usdt 2weeks 6.99 · /promo usdt monthly 12.99</i>"]
     return "\n".join(lines), KB([
         [B("2 Weeks price", callback_data="a:ask:p2weeks"), B("Monthly price", callback_data="a:ask:pmonthly")],
         [B("Monthly promo", callback_data="a:ask:romonthly"), B("Promo off", callback_data="a:promo_off")],
@@ -171,8 +197,9 @@ def stats_view(state):
     settled = [x for x in res if x is not None]
     lines = ["<b>Stats</b>", "",
              f"Members active: <b>{act}</b> · ever subscribed: <b>{sum(1 for v in subs.subs(state).values() if v.get('approvals'))}</b>",
-             f"Revenue: <b>{pay.usdt(subs.revenue(state, 7))} USDT</b> this week · "
-             f"<b>{pay.usdt(subs.revenue(state, 30))} USDT</b> this month",
+             f"Revenue: <b>{stars.stars(stars.revenue(state, 7))}</b> this week · "
+             f"<b>{stars.stars(stars.revenue(state, 30))}</b> this month"
+             + (f" · USDT {pay.usdt(subs.revenue(state, 30))} this month" if stars.usdt_on(state) else ""),
              f"Plays published: <b>{len(p7)}</b> in 7 d · <b>{len(p30)}</b> in 30 d",
              f"Results (30 d): <b>{len(settled)}</b> settled"
              + (f", average <b>{sum(settled) / len(settled):+.2f}%</b> per play" if settled else "")]
@@ -189,18 +216,21 @@ def diag_view(state, scanner):
     if scanner.relay.data:
         lines += ["", "Relay: " + ", ".join(f"{esc(k)} {int((now - v['at']) // 60)} min" for k, v in scanner.relay.data.items())]
     lines += ["", f"Last scan: {esc(str(ls.get('at') or 'never'))} · {ls.get('events', 0)} events · {ls.get('deals', 0)} deals",
-              f"Payments auto-check: {'on' if pay.Rpc().enabled else 'off'}"
-              + (f" · last error {esc(str(pay.p(state).get('poll_err'))[:60])}" if pay.p(state).get("poll_err") else "")]
+              f"Payments: Telegram Stars · USDT checkout {'on' if stars.usdt_on(state) else 'off'}"
+              + ((f" · chain auto-check {'on' if pay.Rpc().enabled else 'off'}"
+                  + (f" · last error {esc(str(pay.p(state).get('poll_err'))[:60])}" if pay.p(state).get("poll_err") else ""))
+                 if stars.usdt_on(state) else ""),
+              f"Stake boosts: {esc(scanner.stake_boosts()) if hasattr(scanner, 'stake_boosts') else 'n/a'}"]
     return "\n".join(lines), KB([BACK])
 
 
 PROMPTS = {"grant": "Send: <code>user_id days</code> (e.g. <code>12345 14</code>)",
            "revoke": "Send the <code>user_id</code> to revoke.",
            "addr": "Send your USDT BEP20 address (0x… 40 hex characters).",
-           "p2weeks": "Send the 2 Weeks price in USDT (e.g. <code>6.99</code>).",
-           "pmonthly": "Send the Monthly list price in USDT (e.g. <code>28</code>).",
-           "romonthly": "Send the Monthly promo price in USDT (e.g. <code>12.99</code>).",
-           "loyalty": "Send the loyalty discount in USDT (e.g. <code>1</code>).",
+           "p2weeks": "Send the 2 Weeks price in Stars (e.g. <code>540</code>).",
+           "pmonthly": "Send the Monthly list price in Stars (e.g. <code>2160</code>).",
+           "romonthly": "Send the Monthly launch price in Stars (e.g. <code>1000</code>).",
+           "loyalty": "Send the loyalty discount in Stars (e.g. <code>75</code>).",
            "bank": "Send your bank in naira (e.g. <code>70000</code>).",
            "min": "Send the minimum margin in % (e.g. <code>2</code>)."}
 
@@ -230,14 +260,12 @@ async def apply_value(bot, state, kind: str, raw: str) -> str:
         state["pay_addr"] = a
         return f"Address saved: {a}"
     if kind in ("p2weeks", "pmonthly", "romonthly"):
-        v = float(raw.replace("usdt", "").strip())
-        (pay.set_promo if kind.startswith("ro") else pay.set_price)(state, kind[2:] if kind.startswith("ro") else kind[1:], v)
+        v = raw.lower().replace("stars", "").replace(",", "").strip()
+        (stars.set_promo if kind.startswith("ro") else stars.set_price)(state, kind[2:] if kind.startswith("ro") else kind[1:], v)
         return "Price saved."
     if kind == "loyalty":
-        v = float(raw)
-        if not 0 <= v <= 100:
-            raise ValueError("0 to 100 USDT")
-        state.data["loyalty"] = dict(pay.loyalty(state), off=v, on=v > 0)
+        stars.set_loyalty(state, raw.lower().replace("stars", "").strip())
+        state.data["loyalty"] = dict(pay.loyalty(state), on=stars.loyalty_off(state) > 0)
         return "Loyalty saved."
     if kind == "bank":
         v = subs._amount(raw)
@@ -287,8 +315,8 @@ async def on_button(update, ctx, state, scanner, show, run_scan=None):
                    KB([[B("Cancel", callback_data="a:home")]]))
         return True
     if what == "promo_off":
-        for k in pay.PLAN_ORDER:
-            pay.set_promo(state, k, None)
+        for k in stars.PLAN_ORDER:
+            stars.set_promo(state, k, None)
         await state.save()
         what = "price"
     elif what == "loy_toggle":

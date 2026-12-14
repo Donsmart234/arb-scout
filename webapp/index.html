@@ -294,6 +294,17 @@ svg{display:block}
 .addr span{flex:1;min-width:0;font-family:var(--mono);font-size:12px;word-break:break-all}.addr em{flex:0 0 auto;font-style:normal;color:var(--lime);font-weight:600;font-size:12.5px}
 .warn{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12.5px;color:#FFC2C8;background:rgba(255,93,108,.08);border:1px solid rgba(255,93,108,.25);border-radius:12px;padding:9px 11px}
 .payhint{margin:10px 2px 0;font-size:12.5px;color:var(--t2)}
+button.plan{width:100%;background:transparent;color:var(--tx);text-align:left;font:inherit;cursor:pointer;transition:transform .15s var(--ease),border-color .15s}
+button.plan:active{transform:scale(.985)}
+button.plan.dis{opacity:.45}
+.plan .pp .xtr{display:inline-flex;align-items:center;gap:5px}.plan .pp .xtr svg{color:#FFC93C}
+.terms{margin:4px 0 12px;padding:12px 13px;border-radius:14px;background:var(--s2);border:1px solid var(--ln2)}
+.terms b{display:block;font-size:13px;margin-bottom:6px}
+.terms ul{margin:0;padding-left:17px;color:var(--t2);font-size:12.5px;line-height:1.5}
+.terms li{margin:3px 0}
+.terms .btn{width:100%;margin-top:10px}
+.terms.ok{display:flex;align-items:center;gap:8px;padding:9px 12px;color:var(--t2);font-size:12.5px}
+.terms.ok svg{color:var(--lime)}
 .stp{display:flex;gap:14px;align-items:flex-start;background:var(--card),var(--s1);border:1px solid var(--ln0);border-radius:18px;padding:14px 16px;box-shadow:var(--lift);animation:ci .45s var(--ease) both;animation-delay:calc(var(--i,0) * 70ms)}
 .stp .n{flex:none;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-family:var(--disp);font-weight:700;font-size:13px;color:#06140B;background:var(--grad);box-shadow:0 0 16px -4px rgba(91,234,106,.6)}
 .stp b{display:block;font-size:14.5px;font-weight:650;letter-spacing:-.2px}
@@ -407,6 +418,7 @@ svg{display:block}
   <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></symbol>
   <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6l2-8z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2.6 2.9 6 6.5.8-4.8 4.5 1.2 6.5L12 17.2l-5.8 3.2 1.2-6.5L2.6 9.4l6.5-.8z"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></symbol>
@@ -821,12 +833,15 @@ async function loadPreview() {
     ${P.member ? "" : payBlock(P.pay)}
     ${P.member ? "" : `<div class="cta"><button class="btn pri" id="pvSub">Subscribe · ${esc(P.price)}</button><p>${esc(P.ref.pitch)}</p></div>`}
     <div class="note">${esc(P.risk)}</div>`;
-  const b = $("pvSub"); if (b) b.onclick = go;
+  const b = $("pvSub");
+  if (b) b.onclick = (P.pay && P.pay.method === "stars") ? () => { hap("light"); const x = $("pvPlans"); if (x) x.scrollIntoView({behavior: "smooth", block: "start"}); } : go;
+  if (P.pay && P.pay.method === "stars") wireStars(P);
   document.querySelectorAll("[data-copy]").forEach(x => x.onclick = () => { hap("light"); try { navigator.clipboard.writeText(x.dataset.copy); x.querySelector("em").textContent = "Copied"; setTimeout(() => x.querySelector("em").textContent = "Copy", 1600); } catch (e) {} });
 }
 
 function payBlock(p) {
   if (!p || !p.plans) return "";
+  if (p.method === "stars") return starsBlock(p);
   const plans = p.plans.map(x => `<div class="plan ${x.best ? "best" : ""}"><div><b>${esc(x.name)}</b>${x.best ? `<span class="pill">Best value</span>` : ""}<small>${x.days} days${x.promo ? " · Launch price" : ""}</small></div>
     <div class="pp">${x.list ? `<s>${esc(x.list)}</s>` : ""}<b>${esc(x.price)}</b><small>USDT / ${esc(x.per)}</small></div></div>`).join("");
   const addr = p.address ? `<button class="addr" data-copy="${esc(p.address)}"><span>${esc(p.address)}</span><em>Copy</em></button>` : `<div class="note">Payments are being set up. Check back soon.</div>`;
@@ -834,6 +849,29 @@ function payBlock(p) {
     <div class="paybox">${plans}<div class="payto"><small>Pay to (BEP20 / BSC only)</small>${addr}</div>
     <div class="warn">${ico("shield", 14)}<span>${esc(p.warning)}</span></div>
     <p class="payhint">Tap Subscribe, pick a plan in the chat and you'll get the exact amount to send. Access starts by itself once it confirms.</p></div>`;
+}
+function starsBlock(p) {
+  const plans = p.plans.map(x => `<button class="plan ${x.best ? "best" : ""} ${p.accepted ? "" : "dis"}" data-plan="${esc(x.key)}"><div><b>${esc(x.name)}</b>${x.best ? `<span class="pill">Best value</span>` : ""}<small>${x.days} days${x.promo ? " · Launch price" : ""}</small></div>
+    <div class="pp">${x.list ? `<s>${esc(x.list)}</s>` : ""}<b class="xtr">${ico("star", 15)}${esc(x.price)}</b><small>Stars / ${esc(x.per)}</small></div></button>`).join("");
+  const items = String(p.terms || "").split("\n").filter(l => l.trim().startsWith("•")).map(l => `<li>${esc(l.replace(/^\s*•\s*/, ""))}</li>`).join("");
+  const terms = p.accepted ? `<div class="terms ok">${ico("shield", 14)}<span>Terms accepted. Tap a plan to pay.</span></div>`
+    : `<div class="terms"><b>Before you subscribe</b><ul>${items}</ul><button class="btn pri" id="pvTerms">I accept the terms</button></div>`;
+  return `<div class="sec" id="pvPlans"><span>Membership</span><span>Telegram Stars</span></div>
+    <div class="paybox">${terms}${plans}
+    <p class="payhint">Pay with Telegram Stars without leaving Telegram. Access starts the moment the payment goes through. Payment help: send /paysupport in the chat.</p></div>`;
+}
+function wireStars(P) {
+  const t = $("pvTerms");
+  if (t) t.onclick = async () => { hap("light"); try { await api("/api/stars/terms", {accept: true}); P.pay.accepted = true; toast("Terms accepted"); loadPreview(); } catch (e) { toast(e.message); } };
+  document.querySelectorAll("button.plan[data-plan]").forEach(b => b.onclick = async () => {
+    hap("light");
+    if (!P.pay.accepted) { toast("Accept the terms first"); const x = $("pvTerms"); if (x) x.scrollIntoView({behavior: "smooth", block: "center"}); return; }
+    try {
+      const j = await api("/api/stars/invoice", {plan: b.dataset.plan});
+      if (tg && tg.openInvoice) tg.openInvoice(j.link, st => { if (st === "paid") { hap("medium"); toast("Payment received. Your access is on."); setTimeout(loadPreview, 2500); } else if (st === "failed") toast("Payment failed. Try again or use /paysupport."); });
+      else if (tg && tg.openTelegramLink) tg.openTelegramLink(j.link); else location.href = j.link;
+    } catch (e) { toast(e.message); }
+  });
 }
 function statsCard(s) {
   const roi = s.roi == null ? "—" : (s.roi >= 0 ? "+" : "") + s.roi.toFixed(1) + "%";

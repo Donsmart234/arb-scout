@@ -46,6 +46,7 @@ def setup():
     b, st = FakeBot(), State()
     st.owner = 42
     st["pay_addr"] = ADDR
+    st.data["usdt_on"] = True   # USDT checkout is behind the owner toggle (default off)
     return b, st
 
 
@@ -167,6 +168,7 @@ def test_expired_invoice_does_not_match_and_goes_to_owner():
 def test_grace_window_still_matches_just_after_expiry():
     st = State()
     st["pay_addr"] = ADDR
+    st.data["usdt_on"] = True   # USDT checkout is behind the owner toggle (default off)
     inv = pay.open_invoice(st, 7, "2weeks", now=NOW)
     g, u = pay.match(st, [{"tx": tx(3), "units": int(inv["units"]), "from": "0x", "block": 10}], head=20,
                      now=NOW + pay.INVOICE_S + 60)

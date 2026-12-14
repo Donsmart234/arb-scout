@@ -132,3 +132,42 @@ def test_preview_endpoint_reveals_no_live_details(monkeypatch):
     assert all(set(x) == {"sport"} for x in j["locked"]) and len(j["locked"]) >= 1
     live_titles = {d.title for d in sc.deals}
     assert j["example"]["title"] not in live_titles
+
+
+def test_stars_checkout_in_mini_app(monkeypatch):
+    """Preview shows Stars plans only (no USDT); terms must be accepted before an invoice link is made."""
+    monkeypatch.setattr(config, "TELEGRAM_BOT_TOKEN", TOKEN)
+    links = []
+
+    async def invoice_link(uid, plan):
+        links.append((uid, plan))
+        return "https://t.me/$inv"
+
+    async def run():
+        st, sc = State(), FakeScanner()
+        st.owner = 42
+        st["pay_addr"] = "0x" + "ab" * 20
+        w = web.Application()
+        miniapp.routes(w, st, sc, None, get_username=lambda: "ArbixBot", invoice_link=invoice_link)
+        c = TestClient(TestServer(w))
+        await c.start_server()
+        try:
+            h = {"X-Init-Data": sign(7)}
+            j = await (await c.get("/api/preview", headers=h)).json()
+            blob = json.dumps(j["pay"])
+            assert j["pay"]["method"] == "stars" and "USDT" not in blob and "BEP20" not in blob and "0xab" not in blob
+            assert [p["price"] for p in j["pay"]["plans"]] == ["540", "1,000"] and j["pay"]["plans"][1]["list"] == "2,160"
+            assert j["pay"]["accepted"] is False and "Stars" in j["price"]
+            r = await c.post("/api/stars/invoice", json={"plan": "monthly"}, headers=h)
+            assert r.status == 409 and not links                       # terms first
+            assert (await c.post("/api/stars/terms", json={"accept": True}, headers=h)).status == 200
+            assert (await c.post("/api/stars/invoice", json={"plan": "weekly"}, headers=h)).status == 400
+            r = await c.post("/api/stars/invoice", json={"plan": "monthly"}, headers=h)
+            assert r.status == 200 and (await r.json())["link"].startswith("https://t.me/") and links == [(7, "monthly")]
+            assert (await c.post("/api/stars/invoice", json={"plan": "monthly"})).status == 403
+            assert (await (await c.get("/api/preview", headers=h)).json())["pay"]["accepted"] is True
+        finally:
+            await c.close()
+    asyncio.run(run())
+    page = open(miniapp.PAGE if hasattr(miniapp, "PAGE") else "webapp/index.html").read()
+    assert "openInvoice" in page and "/api/stars/invoice" in page

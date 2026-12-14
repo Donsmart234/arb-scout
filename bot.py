@@ -3,13 +3,15 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from html import escape as esc
 
 from telegram import BotCommand, BotCommandScopeChat, BotCommandScopeDefault, InlineKeyboardButton, MenuButtonCommands, InlineKeyboardMarkup, MenuButtonWebApp, Update, WebAppInfo
 
 import config
 from telegram.constants import ParseMode
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler,
+                          PreCheckoutQueryHandler, filters)
 
 import fmt
 import gh
@@ -17,6 +19,7 @@ import plays
 import refs
 import admin
 import pay
+import stars
 import subs
 from progress import LiveMessage, Progress
 from state import mark_sent, should_alert
@@ -36,9 +39,9 @@ HELP = (
     "/min <code>2</code> · minimum sports margin %\n\n"
     "<b>Subscribers</b>\n"
     "/subs · who's paid, income, approvals, referral balances\n"
-    "/payinfo <code>0x…</code> · your USDT BEP20 address members pay to\n"
-    "/price <code>2weeks|monthly usdt</code> · /promo <code>monthly usdt</code> or <code>off</code>\n"
-    "/loyalty <code>usdt|on|off</code> · /assign <code>payment_id user_id [plan]</code>\n"
+    "/price <code>2weeks|monthly stars</code> · /promo <code>monthly stars</code> or <code>off</code>\n"
+    "/loyalty <code>stars|on|off</code> · /refund <code>charge_id</code> · refund Stars and remove the days\n"
+    "/usdt <code>on|off</code> · show the old USDT checkout to members (default off)\n"
     "/grant <code>chat_id [days]</code> · /revoke <code>chat_id</code>\n"
     "/payout <code>chat_id [amount]</code> · mark a referral payout as sent\n"
     "/admin · admin panel · /stats · members, revenue, results\n\n"
@@ -53,11 +56,11 @@ COMMANDS = [("start", "Welcome card and quick actions"),
             ("books", "Source status board"),
             ("subs", "Subscribers, income, approvals, referrals"),
             ("admin", "Admin panel"),
-            ("payinfo", "USDT BEP20 address: /payinfo 0x…"),
-            ("price", "Plan price: /price 2weeks 6.99"),
-            ("promo", "Promo price: /promo monthly 12.99 or off"),
-            ("loyalty", "Loyalty discount: /loyalty 1 | on | off"),
-            ("assign", "Assign a payment: /assign id user_id [plan]"),
+            ("price", "Plan price in Stars: /price 2weeks 540"),
+            ("promo", "Promo price in Stars: /promo monthly 1000 or off"),
+            ("loyalty", "Loyalty discount in Stars: /loyalty 75 | on | off"),
+            ("refund", "Refund a Stars payment: /refund charge_id"),
+            ("usdt", "USDT checkout for members: /usdt on | off"),
             ("grant", "Give access: /grant chat_id [days]"),
             ("revoke", "Remove access: /revoke chat_id"),
             ("payout", "Mark a referral payout sent: /payout chat_id [amount]"),
@@ -680,14 +683,20 @@ async def payinfo_cmd(update, ctx):
 
 
 async def price_cmd(update, ctx):
+    """/price 2weeks|monthly <stars>   (/price usdt 2weeks 6.99 for the hidden USDT checkout)"""
     if not await guard(update, ctx):
         return
     state, _ = ctx_objs(ctx)
-    a = ctx.args or []
+    a = [x.lower() for x in (ctx.args or [])]
     try:
-        if len(a) != 2:
-            raise ValueError("use /price 2weeks 6.99 or /price monthly 28")
-        pay.set_price(state, a[0].lower(), float(a[1]))
+        if a[:1] == ["usdt"]:
+            if len(a) != 3:
+                raise ValueError("use /price usdt 2weeks 6.99")
+            pay.set_price(state, a[1], float(a[2]))
+        else:
+            if len(a) != 2:
+                raise ValueError("use /price 2weeks 540 or /price monthly 2160 (Stars)")
+            stars.set_price(state, a[0], a[1])
     except ValueError as e:
         await update.effective_message.reply_text(f"{esc(str(e))}\n\n" + plans_text(state), **HTML)
         return
@@ -696,20 +705,25 @@ async def price_cmd(update, ctx):
 
 
 async def promo_cmd(update, ctx):
+    """/promo monthly 1000 | /promo monthly off | /promo off   (prefix usdt for the USDT prices)"""
     if not await guard(update, ctx):
         return
     state, _ = ctx_objs(ctx)
     a = [x.lower() for x in (ctx.args or [])]
+    mod = stars
+    if a[:1] == ["usdt"]:
+        mod, a = pay, a[1:]
+    conv = (lambda v: float(v)) if mod is pay else (lambda v: v)
     try:
         if a == ["off"]:
-            for k in pay.PLAN_ORDER:
-                pay.set_promo(state, k, None)
+            for k in mod.PLAN_ORDER:
+                mod.set_promo(state, k, None)
         elif len(a) == 2 and a[1] == "off":
-            pay.set_promo(state, a[0], None)
+            mod.set_promo(state, a[0], None)
         elif len(a) == 2:
-            pay.set_promo(state, a[0], float(a[1]))
+            mod.set_promo(state, a[0], conv(a[1]))
         else:
-            raise ValueError("use /promo monthly 12.99, /promo monthly off or /promo off")
+            raise ValueError("use /promo monthly 1000, /promo monthly off or /promo off")
     except ValueError as e:
         await update.effective_message.reply_text(f"{esc(str(e))}\n\n" + plans_text(state), **HTML)
         return
@@ -718,28 +732,108 @@ async def promo_cmd(update, ctx):
 
 
 async def loyalty_cmd(update, ctx):
+    """/loyalty 75 (Stars off) | on | off   (/loyalty usdt 1 for the USDT checkout)"""
     if not await guard(update, ctx):
         return
     state, _ = ctx_objs(ctx)
     a = [x.lower() for x in (ctx.args or [])]
     ly = pay.loyalty(state)
-    if a and a[0] in ("on", "off"):
-        ly["on"] = a[0] == "on"
-    elif a:
-        v = _num(a[0])
-        if v is None or not 0 <= v <= 100:
-            await update.effective_message.reply_text("Use /loyalty 1, /loyalty on or /loyalty off.")
-            return
-        ly.update(off=v, on=v > 0)
+    try:
+        if a and a[0] in ("on", "off"):
+            ly["on"] = a[0] == "on"
+        elif a[:1] == ["usdt"] and len(a) == 2:
+            v = _num(a[1])
+            if v is None or not 0 <= v <= 100:
+                raise ValueError("use /loyalty usdt 1")
+            ly.update(off=v)
+        elif a:
+            stars.set_loyalty(state, a[0])
+            ly["on"] = stars.loyalty_off(state) > 0
+    except ValueError as e:
+        await update.effective_message.reply_text(f"{esc(str(e))}. Use /loyalty 75, /loyalty on or /loyalty off.")
+        return
     state.data["loyalty"] = ly
     await state.save()
     await update.effective_message.reply_text(plans_text(state), **HTML)
 
 
+async def refund_cmd(update, ctx):
+    """/refund <telegram_payment_charge_id>: refundStarPayment, then the plan's days are removed."""
+    if not await guard(update, ctx):
+        return
+    state, _ = ctx_objs(ctx)
+    a = ctx.args or []
+    if len(a) != 1:
+        rows = [f"• <code>{esc(k)}</code> · {stars.stars(v['amount'])} · {esc(v['plan'])} · {esc(v['chat'])}"
+                + (" · refunded" if v.get("refunded_at") else "") for k, v in stars.recent(state)]
+        await update.effective_message.reply_text("Use <code>/refund charge_id</code>.\n\n<b>Recent Stars payments</b>\n"
+                                                  + ("\n".join(rows) or "None yet."), **HTML)
+        return
+    try:
+        e = await subs.refund(ctx.bot, state, a[0])
+    except Exception as ex:  # noqa: BLE001
+        await update.effective_message.reply_text(f"Not refunded: {esc(str(ex)[:200])}.", **HTML)
+        return
+    s = subs.rec(state, e["chat"])
+    await update.effective_message.reply_text(
+        f"Refunded {stars.stars(e['amount'])} to {subs.who(s, e['chat'])}. {e['days']} days removed; access now "
+        + (f"until {subs.until_text(float(s['until']))}." if float(s.get("until") or 0) > time.time() else "ended."),
+        **HTML)
+
+
+async def usdt_cmd(update, ctx):
+    if not await guard(update, ctx):
+        return
+    state, _ = ctx_objs(ctx)
+    a = [x.lower() for x in (ctx.args or [])]
+    if a and a[0] in ("on", "off"):
+        state.data["usdt_on"] = a[0] == "on"
+        await state.save()
+    on = stars.usdt_on(state)
+    await update.effective_message.reply_text(
+        f"USDT checkout for members: <b>{'on' if on else 'off'}</b>. "
+        + ("Members see the USDT (BEP20) plans instead of Stars." if on else "Members pay with Telegram Stars only.")
+        + "\n<i>/usdt on · /usdt off</i>", **HTML)
+
+
+async def terms_cmd(update, ctx):
+    state, scanner = ctx_objs(ctx)
+    chat_id = update.effective_chat.id
+    text, markup = subs.terms_view(state, chat_id)
+    await update.effective_message.reply_text(text, reply_markup=markup, **HTML)
+
+
+async def paysupport_cmd(update, ctx):
+    state, _ = ctx_objs(ctx)
+    chat_id = update.effective_chat.id
+    msg = (update.effective_message.text or "").partition(" ")[2].strip()
+    if msg:
+        await subs.forward_support(ctx.bot, state, update.effective_user, chat_id, msg)
+        return
+    ctx.application.bot_data.setdefault("await_support", set()).add(chat_id)
+    await update.effective_message.reply_text(stars.support_text(esc(config.BRAND))
+                                              + "\n\n<i>Or just type your message now.</i>", **HTML)
+
+
+async def precheckout(update, ctx):
+    state, _ = ctx_objs(ctx)
+    await subs.on_precheckout(update, ctx, state)
+
+
+async def successful_payment(update, ctx):
+    state, _ = ctx_objs(ctx)
+    await subs.on_successful_payment(update, ctx, state)
+
+
 def plans_text(state) -> str:
     ly = pay.loyalty(state)
-    return ("<b>Plans</b>\n" + "\n".join(f"• {pay.plan_label(state, k)}" for k in pay.PLAN_ORDER)
-            + "\nLoyalty: " + (f"{pay.usdt(ly['off'])} USDT off after {ly['after']} paid periods in a row" if ly["on"] else "off"))
+    t = ("<b>Plans (Telegram Stars)</b>\n" + "\n".join(f"• {stars.plan_label(state, k)}" for k in stars.PLAN_ORDER)
+         + "\nLoyalty: " + (f"{stars.stars(stars.loyalty_off(state))} off after {ly['after']} paid periods in a row"
+                            if ly["on"] else "off"))
+    if stars.usdt_on(state):
+        t += ("\n\n<b>USDT checkout (on)</b>\n" + "\n".join(f"• {pay.plan_label(state, k)}" for k in pay.PLAN_ORDER)
+              + f"\nLoyalty: {pay.usdt(ly['off'])} USDT")
+    return t
 
 
 async def assign_cmd(update, ctx):
@@ -820,7 +914,9 @@ SUB_COMMANDS = [("start", "Your access and today's deals"), ("deals", "Open deal
                 ("bank", "Set your bank: /bank 20000"),
                 ("stats", "Your results: staked, profit, ROI"),
                 ("ref", "Refer & earn: your link and balance"),
-                ("withdraw", "Withdraw your referral balance")]
+                ("withdraw", "Withdraw your referral balance"),
+                ("terms", "Terms of membership"),
+                ("paysupport", "Help with a payment or a refund")]
 
 
 async def ref_cmd(update, ctx):
@@ -884,8 +980,11 @@ def register(app: Application):
                      ("subs", subs_cmd), ("payinfo", payinfo_cmd), ("grant", grant_cmd), ("revoke", revoke_cmd),
                      ("payout", payout_cmd), ("ref", ref_cmd), ("withdraw", withdraw_cmd), ("price", price_cmd),
                      ("promo", promo_cmd), ("loyalty", loyalty_cmd), ("assign", assign_cmd), ("admin", admin_cmd),
-                     ("stats", stats_cmd)):
+                     ("stats", stats_cmd), ("refund", refund_cmd), ("usdt", usdt_cmd), ("terms", terms_cmd),
+                     ("paysupport", paysupport_cmd)):
         app.add_handler(CommandHandler(name, fn))
+    app.add_handler(PreCheckoutQueryHandler(precheckout))
+    app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
 

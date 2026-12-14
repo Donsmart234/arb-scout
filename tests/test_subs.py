@@ -36,6 +36,7 @@ def test_subscribe_approve_then_alerts_only_sports():
         b, st, sc = FakeBot(), State(), FakeScanner()
         st.owner = 42
         st["pay_addr"] = "0x" + "ab" * 20
+        st.data["usdt_on"] = True   # USDT checkout is behind the owner toggle (default off)
         c = ctx(b, st, sc)
         await subs.on_button(upd(Q("s:sub", 7, b), 7), c, st, sc)
         assert "0xabab" not in b.edits[-1] and "BEP20" in b.edits[-1] and "₦" not in b.edits[-1]

@@ -1,6 +1,7 @@
 """Paid subscribers: they only see sports deals (% return + stake split for their own bank) and bet on their own
-accounts. No admin, sources, recap or scans. Members pay in USDT (BEP20) to the owner's address; payments are
-detected on-chain (pay.py) or confirmed by the owner. The bot never holds or moves anyone's money."""
+accounts. No admin, sources, recap or scans. Members pay with Telegram Stars (stars.py); days are granted only on
+successful_payment. The older USDT (BEP20) flow (pay.py) is hidden unless the owner turns it on with /usdt on.
+The bot never holds or moves anyone's money outside Telegram's own Stars checkout."""
 from __future__ import annotations
 
 import logging
@@ -18,6 +19,7 @@ import pay
 import plays
 import preview
 import refs
+import stars
 
 log = logging.getLogger("subs")
 PERIOD_DAYS = int(os.environ.get("SUB_DAYS", "7") or 7)
@@ -66,10 +68,16 @@ def visible(state, scanner) -> list:
 
 
 def price(state=None) -> str:
-    """Short 'from' price for buttons: 'from 6.99 USDT'."""
+    """Short 'from' price for buttons: 'from 540 Stars' (or 'from 6.99 USDT' when the owner turned USDT on)."""
     if state is None:
-        return f"from {pay.usdt(min(pay.base_price(v) for v in pay.DEFAULT_PLANS.values()))} USDT"
-    return f"from {pay.usdt(pay.cheapest(state))} USDT"
+        return f"from {stars.stars(min(stars.base_price(v) for v in stars.DEFAULT_PLANS.values()))}"
+    if stars.usdt_on(state):
+        return f"from {pay.usdt(pay.cheapest(state))} USDT"
+    return f"from {stars.stars(stars.cheapest(state))}"
+
+
+def method(state) -> str:
+    return "USDT" if stars.usdt_on(state) else "Telegram Stars"
 
 
 def who(s: dict, chat_id) -> str:
@@ -94,7 +102,7 @@ def home_view(state, scanner, chat_id):
             "<b>How it works</b>\n" + preview.steps_text() + "\n\n"
             + preview.example_text(preview.example(state)) + "\n\n"
             + preview.locked_text(preview.locked(state, scanner)) + "\n\n"
-            f"Membership <b>{price(state)}</b>, paid in USDT. Subscribe to unlock every play.\n"
+            f"Membership <b>{price(state)}</b>, paid with {method(state)}. Subscribe to unlock every play.\n"
             f"<i>{refs.pitch()}</i>\n"
             + ("\n<b>Payment sent, waiting for confirmation.</b> You'll get a message here once it's confirmed.\n" if pend else "")
             + "\n" + risk())
@@ -298,7 +306,12 @@ async def _withdraw_text(update, ctx, state, draft) -> None:
 async def on_text(update, ctx, state, scanner) -> bool:
     chat_id = update.effective_chat.id
     raw = (update.effective_message.text or "").strip()
-    if pay.valid_hash(raw):
+    sup = ctx.application.bot_data.get("await_support", set())
+    if chat_id in sup and raw and not raw.startswith("/"):
+        sup.discard(chat_id)
+        await forward_support(ctx.bot, state, update.effective_user, chat_id, raw)
+        return True
+    if pay.valid_hash(raw) and stars.usdt_on(state):
         ctx.application.bot_data.get("await_hash", set()).discard(chat_id)
         await handle_hash(ctx.bot, state, chat_id, raw)
         return True
@@ -360,6 +373,29 @@ async def on_button(update, ctx, state, scanner):
         ctx.application.bot_data.get("await_sub_bank", set()).discard(chat_id)
         return await _show(ctx.bot, chat_id, q.message.message_id, *home_view(state, scanner, chat_id))
     if what == "sub":
+        await q.answer()
+        return await _show(ctx.bot, chat_id, q.message.message_id, *plans_view(state, chat_id))
+    if what == "terms":
+        await q.answer()
+        return await _show(ctx.bot, chat_id, q.message.message_id, *terms_view(state, chat_id))
+    if what == "terms_ok":
+        stars.accept(s)
+        await state.save()
+        await q.answer("Terms accepted")
+        return await _show(ctx.bot, chat_id, q.message.message_id, *plans_view(state, chat_id))
+    if what == "star":
+        k = parts[2] if len(parts) > 2 else ""
+        if k not in stars.DEFAULT_PLANS or not stars.accepted(s):
+            await q.answer()
+            return await _show(ctx.bot, chat_id, q.message.message_id, *plans_view(state, chat_id))
+        try:
+            await send_star_invoice(ctx.bot, state, chat_id, k)
+            await q.answer()
+        except Exception as e:  # noqa: BLE001
+            log.warning("send invoice failed: %s", type(e).__name__)
+            await q.answer("Couldn't open the payment. Try again in a moment.", show_alert=True)
+        return
+    if what in ("plan", "paid") and not stars.usdt_on(state):
         await q.answer()
         return await _show(ctx.bot, chat_id, q.message.message_id, *plans_view(state, chat_id))
     if what == "plan":
@@ -584,9 +620,11 @@ def subs_text(state) -> str:
     act = [(k, v) for k, v in rows if v.get("until", 0) > now]
     pend = [(k, v) for k, v in rows if v.get("pending") and v.get("until", 0) <= now]
     lines = [f"<b>Subscribers</b> · {len(act)} active",
-             " · ".join(pay.plan_label(state, k) for k in pay.PLAN_ORDER),
-             f"Revenue, last 7 days: <b>{pay.usdt(revenue(state, 7))} USDT</b> · 30 days: "
-             f"<b>{pay.usdt(revenue(state, 30))} USDT</b>", ""]
+             " · ".join(stars.plan_label(state, k) for k in stars.PLAN_ORDER),
+             f"Revenue, last 7 days: <b>{stars.stars(stars.revenue(state, 7))}</b> · 30 days: "
+             f"<b>{stars.stars(stars.revenue(state, 30))}</b>"
+             + (f" · USDT 30 d: {pay.usdt(revenue(state, 30))}" if stars.usdt_on(state) or revenue(state, 30) else ""),
+             ""]
     lines += [f"• {who(v, k)} · until {until_text(v['until'])}" for k, v in act] or ["<i>No active subscribers.</i>"]
     if pend:
         lines += ["", "<b>Waiting for approval</b>"] + [f"• {who(v, k)}" for k, v in pend]
@@ -602,8 +640,9 @@ def subs_text(state) -> str:
     else:
         lines.append("<i>Nothing owed.</i>")
     addr = pay.address(state)
-    lines += ["", "USDT (BEP20) address: " + (f"<code>{addr}</code>" if addr else "<i>not set. Use /payinfo 0x…</i>"),
-              "", "<i>/grant id [days] · /revoke id · /payinfo 0x… · /price · /promo · /loyalty · /assign · "
+    lines += ["", "USDT checkout: " + ("<b>on</b>" if stars.usdt_on(state) else "off (Stars only)")
+              + (" · address " + (f"<code>{addr}</code>" if addr else "<i>not set</i>") if stars.usdt_on(state) else ""),
+              "", "<i>/grant id [days] · /revoke id · /price · /promo · /loyalty · /refund charge_id · /usdt on|off · "
                   "/payout id [amount]</i>"]
     return "\n".join(lines)
 
@@ -653,7 +692,34 @@ def _poke(ctx):
         ev.set()
 
 
+def terms_view(state, chat_id):
+    s = rec(state, chat_id)
+    text = stars.TERMS + ("\n\n<i>You accepted these terms.</i>" if stars.accepted(s) else
+                          "\n\nTap <b>I accept</b> to continue to the plans.")
+    rows = [] if stars.accepted(s) else [[B("I accept", callback_data="s:terms_ok")]]
+    rows.append([B("Back", callback_data="s:home")])
+    return text, KB(rows)
+
+
+def stars_plans_view(state, chat_id):
+    s = rec(state, chat_id)
+    if not stars.accepted(s):
+        return terms_view(state, chat_id)
+    lines = ["<b>Choose your plan</b>", ""]
+    lines += [f"• {stars.plan_label(state, k, s)}" for k in stars.PLAN_ORDER]
+    if pay.loyal(state, s) and stars.loyalty_off(state) > 0:
+        lines += ["", f"<i>Thanks for staying with us: your next renewal is {stars.stars(stars.loyalty_off(state))} "
+                      "cheaper.</i>"]
+    lines += ["", "Pay with <b>Telegram Stars</b>, right here in Telegram. Access starts the moment the payment "
+                  "goes through.", "", "<i>Terms: /terms · Payment help: /paysupport</i>", "", risk()]
+    rows = [[B(stars.button_label(state, k, s), callback_data=f"s:star:{k}")] for k in stars.PLAN_ORDER]
+    rows.append([B("Back", callback_data="s:home")])
+    return "\n".join(lines), KB(rows)
+
+
 def plans_view(state, chat_id):
+    if not stars.usdt_on(state):
+        return stars_plans_view(state, chat_id)
     s = rec(state, chat_id)
     addr = pay.address(state)
     if not addr:
@@ -698,7 +764,8 @@ async def _send(bot, chat_id, text, markup=None):
 
 
 async def paid(bot, state, chat_id, plan: str, *, tx: str | None = None, units: int | None = None,
-               via: str = "auto", loyal_used: bool | None = None, now: float | None = None) -> float:
+               via: str = "auto", loyal_used: bool | None = None, now: float | None = None,
+               star_amount: int | None = None, charge: str | None = None, days: float | None = None) -> float:
     """A payment is confirmed (on-chain, pasted hash, or the owner): grant the plan, keep the loyalty streak,
     pay the referral reward on a first payment, and tell the member, the owner and the referrer."""
     now = now or time.time()
@@ -713,8 +780,10 @@ async def paid(bot, state, chat_id, plan: str, *, tx: str | None = None, units: 
     s.pop("pending_tx", None)
     s.pop("nudged", None)
     got = refs.on_payment_approved(state, sid, first, now)
-    pl = pay.plans(state)[plan]
-    if tx:
+    pl = stars.plans(state)[plan] if charge else pay.plans(state)[plan]
+    if charge:
+        pass                                   # recorded in state["stars"]["charges"] before this call
+    elif tx:
         pay.mark_used(state, tx, chat_id, plan, via, now)
         if units:
             pay.p(state)["used"][tx.lower()]["usdt"] = round(units / pay.UNIT, 4)
@@ -723,17 +792,19 @@ async def paid(bot, state, chat_id, plan: str, *, tx: str | None = None, units: 
         log_.append({"chat": sid, "plan": plan, "at": int(now), "usdt": pay.price_for(state, plan)})
         del log_[:-200]
     pay.p(state)["inv"].pop(sid, None)
-    until = await grant(state, chat_id, pl["days"], now)
+    until = await grant(state, chat_id, days if days is not None else pl["days"], now)
     await _send(bot, chat_id, f"<b>Payment confirmed.</b> {esc(pl['name'])} plan: you have access until "
                               f"<b>{until_text(until)}</b>. New plays arrive here automatically.",
                 KB([[B("Plays", callback_data="s:deals"), B("Set my bank", callback_data="s:bank")]]))
     if state.owner is not None and via != "owner":
-        amt = f"{pay.usdt(units / pay.UNIT)} USDT" if units else esc(pl["name"])
+        amt = (stars.stars(star_amount) if star_amount else
+               f"{pay.usdt(units / pay.UNIT)} USDT" if units else esc(pl["name"]))
         how = {"auto": "matched automatically", "hash": "verified from the pasted tx hash",
-               "assign": "assigned by you"}.get(via, via)
+               "assign": "assigned by you", "stars": "Telegram Stars"}.get(via, via)
         await _send(bot, state.owner, f"<b>New payment</b> · {who(s, sid)} · {amt} · {esc(pl['name'])} ({how}). "
                                       f"Access until {until_text(until)}."
-                                      + (f"\n<a href=\"{pay.scan_url(tx)}\">View on BscScan</a>" if tx else ""))
+                                      + (f"\n<a href=\"{pay.scan_url(tx)}\">View on BscScan</a>" if tx else "")
+                                      + (f"\nCharge id: <code>{esc(charge)}</code> (for /refund)" if charge else ""))
     if got:
         ref_id, bal = got
         await _send(bot, ref_id, f"<b>+{fmt.naira(refs.reward())} referral reward.</b> A friend you invited just "
@@ -884,3 +955,85 @@ def revenue(state, days: int, now: float | None = None) -> float:
     tot = sum(float(v.get("usdt") or 0) for v in d["used"].values() if now - float(v.get("at") or 0) <= days * 86400)
     tot += sum(float(v.get("usdt") or 0) for v in d.get("manual") or [] if now - float(v.get("at") or 0) <= days * 86400)
     return round(tot, 2)
+
+
+# ---------- Telegram Stars ----------
+
+async def send_star_invoice(bot, state, chat_id, plan: str):
+    from telegram import LabeledPrice
+    s = rec(state, chat_id)
+    inv = stars.new_invoice(state, chat_id, plan, s)
+    await state.save()
+    return await bot.send_invoice(chat_id=int(chat_id), title=inv["title"], description=inv["description"],
+                                  payload=inv["payload"], provider_token="", currency=stars.CURRENCY,
+                                  prices=[LabeledPrice(inv["label"], inv["amount"])])
+
+
+async def star_invoice_link(bot, state, chat_id, plan: str) -> str:
+    """For the Mini App (WebApp.openInvoice)."""
+    from telegram import LabeledPrice
+    s = rec(state, chat_id)
+    inv = stars.new_invoice(state, chat_id, plan, s)
+    await state.save()
+    return await bot.create_invoice_link(title=inv["title"], description=inv["description"], payload=inv["payload"],
+                                         provider_token="", currency=stars.CURRENCY,
+                                         prices=[LabeledPrice(inv["label"], inv["amount"])])
+
+
+async def on_precheckout(update, ctx, state):
+    """Answer within 10 s: pure checks against state, no network before answering."""
+    q = update.pre_checkout_query
+    s = subs(state).get(str(q.from_user.id))
+    why = stars.check_precheckout(state, q.from_user.id, q.invoice_payload, q.currency, q.total_amount, s)
+    if why:
+        await q.answer(ok=False, error_message=why)
+    else:
+        await q.answer(ok=True)
+
+
+async def on_successful_payment(update, ctx, state) -> bool:
+    """Grant days once per telegram_payment_charge_id. Returns True when this call granted them."""
+    msg = update.effective_message
+    sp = msg.successful_payment
+    chat_id = msg.chat_id
+    if sp.currency != stars.CURRENCY:
+        return False
+    e, new = stars.record_charge(state, sp.telegram_payment_charge_id, chat_id, sp.invoice_payload,
+                                 sp.total_amount)
+    if not new:
+        log.info("duplicate successful_payment ignored")
+        return False
+    rec(state, chat_id, update.effective_user)
+    await state.save()                     # the charge is stored before anything else can fail
+    await paid(ctx.bot, state, chat_id, e["plan"], via="stars", loyal_used=e.get("loyal"),
+               star_amount=e["amount"], charge=sp.telegram_payment_charge_id, days=e["days"])
+    return True
+
+
+async def refund(bot, state, charge_id: str, now: float | None = None) -> dict:
+    """Owner refund: refundStarPayment first; only when Telegram accepts it are the days revoked."""
+    e = stars.find_charge(state, charge_id)
+    if e is None:
+        raise ValueError("unknown charge id")
+    if e.get("refunded_at"):
+        raise ValueError("already refunded")
+    ok = await bot.refund_star_payment(user_id=int(e["chat"]), telegram_payment_charge_id=str(charge_id).strip())
+    if not ok:
+        raise ValueError("Telegram did not accept the refund")
+    stars.mark_refunded(state, charge_id, now)
+    s = rec(state, e["chat"])
+    stars.revoke_days(s, e["days"], now)
+    await state.save()
+    await _send(bot, e["chat"], f"<b>Refund sent.</b> {stars.stars(e['amount'])} went back to your Telegram "
+                                f"balance and the {e['days']} days from that payment were removed.")
+    return e
+
+
+async def forward_support(bot, state, user, chat_id, text: str):
+    s = rec(state, chat_id, user)
+    if state.owner is not None:
+        await _send(bot, state.owner, f"<b>Payment help</b> from {who(s, chat_id)}\n\n{esc(text[:1500])}\n\n"
+                                      f"<i>Reply with /grant {chat_id} days or /refund charge_id. Recent charges: "
+                                      + (", ".join(f"<code>{esc(k)}</code>" for k, v in stars.recent(state, 20)
+                                                   if v.get("chat") == str(chat_id))[:600] or "none") + "</i>")
+    await _send(bot, chat_id, "Thanks. Your message went to the team; you'll get a reply here.")
