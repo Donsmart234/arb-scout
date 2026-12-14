@@ -216,6 +216,17 @@ def make_request(state, chat_id, method: str, details: dict, now: float | None =
     return req
 
 
+def approve(state, chat_id, now: float | None = None) -> dict:
+    """Owner approved the request (money not sent yet). Marks it; Mark paid still has to follow."""
+    req = pending(state, chat_id)
+    if not req:
+        raise ValueError("no pending request")
+    if req.get("approved_at"):
+        raise ValueError("already approved")
+    req["approved_at"] = int(now or time.time())
+    return req
+
+
 def mark_paid(state, chat_id, now: float | None = None):
     """Owner tapped Mark paid. Returns (request, new_balance) or raises ValueError."""
     req = pending(state, chat_id)

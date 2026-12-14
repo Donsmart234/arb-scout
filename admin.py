@@ -10,6 +10,7 @@ from html import escape as esc
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as KB, WebAppInfo
 
+import adminops
 import config
 import fmt
 import pay
@@ -176,9 +177,11 @@ def refs_view(state):
     rows = []
     if r["wd"]:
         for k, req in list(r["wd"].items())[:8]:
-            lines.append(f"• {subs.who(subs.rec(state, k), k)} · {fmt.naira(req['ngn'])} · {esc(refs.details_text(req))}")
-            rows.append([B(f"Mark paid {fmt.naira(req['ngn'])}", callback_data=f"s:wp:{k}"),
-                         B("Reject", callback_data=f"s:wr:{k}")])
+            lines.append(f"• {subs.who(subs.rec(state, k), k)} · {fmt.naira(req['ngn'])} · {esc(refs.details_text(req))}"
+                         + (" · approved" if req.get("approved_at") else ""))
+            rows.append(([] if req.get("approved_at") else [B("Approve", callback_data=f"s:wa:{k}")])
+                        + [B(f"Mark paid {fmt.naira(req['ngn'])}", callback_data=f"s:wp:{k}"),
+                           B("Reject", callback_data=f"s:wr:{k}")])
     else:
         lines.append("<i>No withdrawal requests waiting.</i>")
     owed = refs.owed(state)
@@ -190,10 +193,12 @@ def refs_view(state):
 def settings_view(state, scanner):
     off = set(state.data.get("books_off") or [])
     lines = ["<b>Settings</b>", "",
-             f"Bank: <b>{fmt.naira(float(state['bank']))}</b> · Min margin: <b>{float(state['min']):g}%</b>", "",
+             f"Bank: <b>{fmt.naira(float(state['bank']))}</b> · Min margin: <b>{float(state['min']):g}%</b>",
+             f"New-deal alerts: <b>{'on' if adminops.alerts_on(state) else 'off'}</b>", "",
              "Books (tap to switch on/off):"]
     btns = [B(("· " if b.name in off else "✓ ") + b.name, callback_data=f"a:book:{b.name}") for b in scanner.books]
-    rows = [[B("Set bank", callback_data="a:ask:bank"), B("Set min margin", callback_data="a:ask:min")]]
+    rows = [[B("Set bank", callback_data="a:ask:bank"), B("Set min margin", callback_data="a:ask:min")],
+            [B("Alerts " + ("off" if adminops.alerts_on(state) else "on"), callback_data="a:alerts")]]
     rows += [btns[i:i + 3] for i in range(0, len(btns), 3)]
     rows.append(BACK)
     return "\n".join(lines), KB(rows)
@@ -252,16 +257,10 @@ async def apply_value(bot, state, kind: str, raw: str) -> str:
         a = raw.split()
         if len(a) != 2 or not a[0].lstrip("-").isdigit():
             raise ValueError("send user_id and days")
-        days = float(a[1])
-        if not 0 < days <= 366:
-            raise ValueError("days must be 1 to 366")
-        until = await subs.grant(state, int(a[0]), days)
+        until = await adminops.grant(bot, state, a[0], a[1], src="bot")
         return f"Access for {a[0]} until {subs.until_text(until)}."
     if kind == "revoke":
-        s = subs.subs(state).get(raw)
-        if not s:
-            raise ValueError("unknown user")
-        s["until"] = 0
+        adminops.revoke(state, raw, src="bot")
         return f"Revoked {raw}."
     if kind == "addr":
         a = pay.valid_address(raw)
@@ -271,23 +270,22 @@ async def apply_value(bot, state, kind: str, raw: str) -> str:
         return f"Address saved: {a}"
     if kind in ("p2weeks", "pmonthly", "romonthly"):
         v = raw.lower().replace("stars", "").replace(",", "").strip()
-        (stars.set_promo if kind.startswith("ro") else stars.set_price)(state, kind[2:] if kind.startswith("ro") else kind[1:], v)
+        if kind.startswith("ro"):
+            adminops.set_promo(state, kind[2:], v, src="bot")
+        else:
+            adminops.set_price(state, kind[1:], v, src="bot")
         return "Price saved."
     if kind == "loyalty":
-        stars.set_loyalty(state, raw.lower().replace("stars", "").strip())
-        state.data["loyalty"] = dict(pay.loyalty(state), on=stars.loyalty_off(state) > 0)
+        adminops.set_loyalty(state, raw.lower().replace("stars", "").strip(), src="bot")
         return "Loyalty saved."
     if kind == "bank":
         v = subs._amount(raw)
         if v is None:
             raise ValueError("not an amount")
-        state["bank"] = v
+        adminops.set_bank(state, v, src="bot")
         return f"Bank set to {fmt.naira(v)}."
     if kind == "min":
-        v = float(raw.rstrip("%"))
-        if not 0 <= v <= 50:
-            raise ValueError("0 to 50")
-        state["min"] = v
+        v = adminops.set_min(state, raw, src="bot")
         return f"Min margin {v:g}%."
     raise ValueError("unknown setting")
 
@@ -325,20 +323,19 @@ async def on_button(update, ctx, state, scanner, show, run_scan=None):
                    KB([[B("Cancel", callback_data="a:home")]]))
         return True
     if what == "promo_off":
-        for k in stars.PLAN_ORDER:
-            stars.set_promo(state, k, None)
+        adminops.promo_off(state, src="bot")
         await state.save()
         what = "price"
     elif what == "loy_toggle":
-        ly = pay.loyalty(state)
-        state.data["loyalty"] = dict(ly, on=not ly["on"])
+        adminops.set_loyalty_on(state, not pay.loyalty(state)["on"], src="bot")
         await state.save()
         what = "price"
+    elif what == "alerts":
+        adminops.set_alerts(state, not adminops.alerts_on(state), src="bot")
+        await state.save()
+        what = "set"
     elif what == "book":
-        name = parts[2] if len(parts) > 2 else ""
-        off = list(state.data.get("books_off") or [])
-        off = [x for x in off if x != name] if name in off else off + [name]
-        state["books_off"] = off
+        adminops.toggle_book(state, parts[2] if len(parts) > 2 else "", src="bot")
         await state.save()
         what = "set"
     bd.pop("admin_await", None)

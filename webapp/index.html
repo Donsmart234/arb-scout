@@ -207,12 +207,7 @@ svg{display:block}
 .inp input::placeholder{font-family:var(--sans);font-weight:500;font-size:15px;color:var(--t3)}
 .inp input{flex:1;min-width:0;background:none;border:0;outline:none;color:var(--tx);padding:14px 8px;font:600 19px var(--disp);font-variant-numeric:tabular-nums}
 .row2{display:flex;gap:8px;margin-top:14px}
-/* ---------- owner admin view (?tab=admin) ---------- */
-.adm{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.adm .kpi{background:var(--card),var(--s1);border:1px solid var(--ln0);border-radius:16px;padding:12px 14px;text-align:left}
-.adm small{display:block;color:var(--t3);font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
-.adm b{display:block;font-family:var(--disp);font-size:20px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
-.adm-note{color:var(--t3);font-size:12.5px;margin:14px 2px 0;line-height:1.5}
+/* ---------- sources sheet ---------- */
 .src{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid var(--ln0);font-size:13.5px}
 .src:last-child{border:0}.src b{flex:1;font-weight:600}.src small{color:var(--t3);font-size:12px;text-align:right;max-width:55%}
 .src .bk{width:28px;height:28px;border-radius:9px}
@@ -464,10 +459,6 @@ button.plan.dis{opacity:.45}
     <div class="foot">Sorted by kick-off · Times in WAT<br>Returns are estimates. Prices move, so confirm each one before you place it.</div>
   </section>
   <section id="detail" class="view"></section>
-  <section id="admin" class="view">
-    <div class="hd"><div class="wm">__BRAND__ · Admin<i>Owner only</i></div><div class="live"><span class="dot"></span><span id="admWhen"></span></div></div>
-    <div id="admBody"></div>
-  </section>
   <section id="preview" class="view">
     <div class="hd">
       <div class="logo">
@@ -541,15 +532,14 @@ const LOGO = {"SportyBet":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAB
 const badge = n => { if (LOGO[n]) return `<span class="bk bkl"><img src="${LOGO[n]}" alt="${esc(n)}"></span>`; const [t] = BOOK[n] || [String(n).replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase()]; return `<span class="bk">${t}</span>`; };
 const SPORT = {football:"Football", soccer:"Football", mma:"MMA", tennis:"Tennis", basketball:"Basketball", boxing:"Boxing"};
 let S = null, openN = null, filter = "all";
-/* Which tab to open. /admin links use ?tab=admin because Telegram replaces the URL hash with #tgWebAppData=...;
-   a plain #tab (old links) still works. The Admin view only opens after the server confirms the owner. */
+/* Which tab to open (?tab=...; Telegram replaces the URL hash with #tgWebAppData=..., a plain #tab still works). */
 const TAB = (() => {
   let t = "";
   try { t = new URLSearchParams(location.search).get("tab") || ""; } catch (e) {}
   if (!t) { const h = location.hash.replace(/^#/, ""); if (h && !h.includes("=")) t = h; }
   return t.toLowerCase();
 })();
-let adminTried = false;
+let extTried = false;
 
 function when(iso) { return new Date(iso).toLocaleString("en-GB", {timeZone:"Africa/Lagos", weekday:"short", day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"}); }
 function until(iso) {
@@ -804,12 +794,12 @@ function show(n) {
   $("list").classList.remove("on"); $("detail").classList.add("on"); $("dock").style.display = "none"; scrollTo(0, 0);
   if (tg) tg.BackButton.show();
 }
-function back() { openN = null; $("detail").classList.remove("on"); $("admin").classList.remove("on"); $("list").classList.add("on"); $("dock").style.display = ""; if (tg) tg.BackButton.hide(); }
+function back() { openN = null; $("detail").classList.remove("on"); $("list").classList.add("on"); $("dock").style.display = ""; if (tg) tg.BackButton.hide(); }
 if (tg) tg.BackButton.onClick(() => { hap(); if ($("term").classList.contains("on")) return; back(); });
 
 async function load(msg) {
   try { S = await api("/api/data"); try { sessionStorage.setItem("arbix_s", JSON.stringify(S)); } catch (e) {} render(); if (openN) show(openN); if (msg) toast(msg);
-    if (TAB === "admin" && !adminTried) { adminTried = true; openAdmin(); } }
+    if (!extTried) { extTried = true; extras(); } }
   catch (e) {
     if (e.message === "private") return loadPreview();
     $("cards").innerHTML = `<div class="empty">${ico("lock", 30)}<b>${e.message === "private" ? "Private workspace" : "Could not load"}</b>
@@ -817,26 +807,15 @@ async function load(msg) {
   }
 }
 
-/* owner admin view: /api/admin answers only for the owner's initData */
-async function openAdmin() {
+/* Extra tools: the server sends them only with a verified answer; nothing of them is in this page. */
+async function extras() {
   let A;
-  try { A = await api("/api/admin"); } catch (e) { return; }
-  if (!A.admin) return;
-  const k = (l, v, id) => `<button class="kpi"${id ? ` id="${id}"` : ""}><small>${l}</small><b class="num">${esc(v)}</b></button>`;
-  $("admWhen").textContent = ago(A.last_scan);
-  $("admBody").innerHTML = `<div class="adm">
-      ${k("Members active", A.members)}${k("Review queue", A.review, "admRev")}
-      ${k("Unmatched payments", A.unmatched)}${k("Withdrawals waiting", A.withdrawals)}
-      ${k("Revenue 7 d", noEmoji(A.revenue_7d) + (A.revenue_7d_usdt ? " · USDT " + A.revenue_7d_usdt : ""))}${k("Sources", A.books_on + "/" + A.books_total, "admSrc")}
-      ${k("Min margin", A.min + "%")}${k("Bankroll", ngn(A.bank))}</div>
-    <div class="row2"><button class="btn" id="admList">Open review queue</button><button class="btn pri" id="admScan">${ico("scan", 18)}Run scan</button></div>
-    <div class="adm-note">Subscribers, payments, pricing and referrals: use /admin in the bot.</div>`;
-  $("admRev").onclick = $("admList").onclick = () => { hap(); back(); };
-  $("admSrc").onclick = () => $("kSrcBtn").click();
-  $("admScan").onclick = () => { hap(); back(); $("scanBtn").click(); };
-  document.querySelectorAll(".view").forEach(v => v.classList.remove("on"));
-  $("admin").classList.add("on"); $("dock").style.display = "none"; scrollTo(0, 0);
-  if (tg) tg.BackButton.show();
+  try { A = await api("/api/admin?ui=1"); } catch (e) { return; }
+  if (!A.admin || !A.ui) return;
+  const st = document.createElement("style"); st.textContent = A.ui.css; document.head.appendChild(st);
+  const sc = document.createElement("script"); sc.textContent = A.ui.js; document.body.appendChild(sc);
+  delete A.ui;
+  if (window.__ext) window.__ext(A);
 }
 
 /* non-member preview */

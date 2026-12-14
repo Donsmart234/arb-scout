@@ -140,7 +140,7 @@ def build_web(app: Application | None, state, scanner) -> web.Application:
         return await subs.star_invoice_link(app.bot, state, chat_id, plan)
 
     miniapp.routes(w, state, scanner, app_scan, get_username=bot_username, publish_hook=publish_hook,
-                   invoice_link=invoice_link if app is not None else None)
+                   invoice_link=invoice_link if app is not None else None, bot=app.bot if app is not None else None)
     w.router.add_post("/ingest", ingest)
     w.router.add_get("/diag", diag_h)
     w.router.add_get("/health", health)

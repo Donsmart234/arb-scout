@@ -46,7 +46,10 @@ def subs(state) -> dict:
 
 
 def rec(state, chat_id, user=None) -> dict:
-    s = subs(state).setdefault(str(chat_id), {"until": 0, "pending": 0, "bank": DEFAULT_BANK, "name": "", "user": ""})
+    s = subs(state).get(str(chat_id))
+    if s is None:
+        s = subs(state)[str(chat_id)] = {"until": 0, "pending": 0, "bank": DEFAULT_BANK, "name": "", "user": "",
+                                         "joined": int(time.time())}
     if user is not None:
         s["name"] = (user.full_name or "")[:60]
         s["user"] = (user.username or "")[:40]
@@ -360,7 +363,7 @@ async def on_button(update, ctx, state, scanner):
         if state.owner is None or chat_id != state.owner:
             await q.answer("Not allowed.", show_alert=True)
             return
-        if what in ("wp", "wr"):
+        if what in ("wa", "wp", "wr"):
             return await _decide_withdraw(q, ctx, state, what, parts[2] if len(parts) > 2 else "")
         if what in ("asg", "ign"):
             return await _decide_unmatched(q, ctx, state, what, parts[2:])
@@ -577,7 +580,8 @@ async def _ref_button(q, ctx, state, chat_id, what, arg):
                                  f"₦{req['rate']:,.0f}/$)\n"
                                  f"Method: {esc(refs.details_text(req))}\n\n"
                                  "<i>Send the money yourself, then tap Mark paid.</i>",
-                    reply_markup=KB([[B("Mark paid", callback_data=f"s:wp:{chat_id}"),
+                    reply_markup=KB([[B("Approve", callback_data=f"s:wa:{chat_id}"),
+                                      B("Mark paid", callback_data=f"s:wp:{chat_id}"),
                                       B("Reject", callback_data=f"s:wr:{chat_id}")]]), **HTML)
             except Exception as e:  # noqa: BLE001
                 log.warning("owner withdraw notify failed: %s", type(e).__name__)
@@ -589,27 +593,21 @@ async def _decide_withdraw(q, ctx, state, what, sid):
     if not sid.lstrip("-").isdigit():
         await q.answer()
         return
+    import adminops
     s = subs(state).get(sid) or {}
+    kind = {"wa": "approve", "wp": "paid", "wr": "reject"}[what]
     try:
-        if what == "wp":
-            req, bal = refs.mark_paid(state, sid)
-        else:
-            req, bal = refs.reject(state, sid), refs.balance(state, sid)
+        req, bal = await adminops.withdrawal(ctx.bot, state, sid, kind, src="bot")
     except ValueError as e:
         await q.answer(str(e)[:190], show_alert=True)
         return
     await state.save()
-    await q.answer("Marked paid" if what == "wp" else "Rejected")
-    await q.edit_message_text(f"{'Paid' if what == 'wp' else 'Rejected'}: {who(s, sid)} · {fmt.naira(req['ngn'])} · "
-                              f"{esc(refs.details_text(req))}", **HTML)
-    msg = (f"<b>Withdrawal paid.</b> {fmt.naira(req['ngn'])} was sent to {esc(refs.details_text(req))}. "
-           f"Balance now <b>{fmt.naira(bal)}</b>." if what == "wp" else
-           "<b>Withdrawal not processed.</b> Your balance is unchanged. Check your payment details and request "
-           "again, or message the admin.")
-    try:
-        await ctx.bot.send_message(int(sid), msg, reply_markup=KB([[B("Refer & earn", callback_data="s:ref")]]), **HTML)
-    except Exception as e:  # noqa: BLE001
-        log.warning("withdraw notify failed: %s", type(e).__name__)
+    label = {"approve": "Approved", "paid": "Paid", "reject": "Rejected"}[kind]
+    await q.answer("Marked paid" if kind == "paid" else label)
+    markup = (KB([[B(f"Mark paid {fmt.naira(req['ngn'])}", callback_data=f"s:wp:{sid}"),
+                   B("Reject", callback_data=f"s:wr:{sid}")]]) if kind == "approve" else None)
+    await q.edit_message_text(f"{label}: {who(s, sid)} · {fmt.naira(req['ngn'])} · "
+                              f"{esc(refs.details_text(req))}", reply_markup=markup, **HTML)
 
 
 # ---------- owner commands ----------
@@ -680,7 +678,7 @@ async def on_published(bot, state, scanner, deal) -> int:
 
 # ---------- USDT (BEP20) payments ----------
 
-OWNER_ACTIONS = ("ok", "no", "ext", "wp", "wr", "asg", "ign")
+OWNER_ACTIONS = ("ok", "no", "ext", "wa", "wp", "wr", "asg", "ign")
 WARN = ("<b>BEP20 / BSC network only.</b> Sending USDT on any other network (TRC20, ERC20, ...) or another coin "
         "loses the funds.")
 

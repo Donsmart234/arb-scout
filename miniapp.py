@@ -109,8 +109,21 @@ def settle_bet(bet: dict, result) -> dict:
     return bet
 
 
-def routes(w: web.Application, state, scanner, run_scan, get_username=None, publish_hook=None, invoice_link=None):
-    """run_scan(progress): coroutine running a full scan + alerts with a ScanLog, returns summary dict."""
+ADMIN_JS = Path(__file__).parent / "webapp" / "admin.js"
+ADMIN_CSS = Path(__file__).parent / "webapp" / "admin.css"
+
+
+def admin_ui() -> dict:
+    """The owner panel's code. Served only inside an owner-verified /api/admin answer, never in the page itself,
+    so members' page source carries no admin button, markup or endpoint list."""
+    return {"css": ADMIN_CSS.read_text(encoding="utf-8"),
+            "js": ADMIN_JS.read_text(encoding="utf-8").replace("__BRAND__", config.BRAND)}
+
+
+def routes(w: web.Application, state, scanner, run_scan, get_username=None, publish_hook=None, invoice_link=None,
+           bot=None):
+    """run_scan(progress): coroutine running a full scan + alerts with a ScanLog, returns summary dict.
+    bot: the Telegram bot, used by owner actions that tell a member (grant, refund, withdrawals, broadcast)."""
     cur = {"log": None, "task": None}
 
     def owner(r):
@@ -166,16 +179,133 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
         await auto_settle()
         return web.json_response(payload())
 
+    def admin_payload() -> dict:
+        import admin
+        import adminops
+        fx, live = scanner.fx
+        bank = float(state["bank"])
+        now = time.time()
+        queue = []
+        for d in admin.pending_review(state, scanner):
+            age = now - plays.checked_at(d, scanner)
+            queue.append(dict(deal_json(d, bank, fx, live), odds_age_s=int(age), fresh=age <= plays.FRESH_S))
+        on = [b for b in scanner.books if b.ok]
+        return {"ok": True, "admin": True, **admin.summary(state, scanner),
+                "min": float(state["min"]), "bank": bank, "books_on": len(on), "books_total": len(scanner.books),
+                "last_scan": scanner.last_scan.get("at"), "now": int(now),
+                "overview": adminops.overview(state, scanner, now), "queue": queue,
+                "suspects": list(getattr(scanner, "suspects", []) or []),
+                "members_list": adminops.members_json(state, now), "payments": adminops.payments_json(state),
+                "usdt_payments": adminops.usdt_json(state) if __import__("stars").usdt_on(state) else None,
+                "pricing": adminops.pricing_json(state), "referrals": adminops.referrals_json(state),
+                "settings": adminops.settings_json(state, scanner), "sources": adminops.sources_json(state, scanner, now),
+                "broadcast": adminops.broadcast_json(state),
+                "logs": {"actions": adminops.recent_actions(state, 50), "errors": adminops.errors()[:50]}}
+
     async def admin_h(r):
-        """Admin view of the Mini App (opened from /admin with ?tab=admin): owner only, checked on the server."""
+        """Owner panel data (and, with ?ui=1, the panel's code). Owner only, checked on the server."""
         if not owner(r):
             return web.json_response({"ok": False, "error": "private"}, status=403)
-        import admin
-        on = [b for b in scanner.books if b.ok]
-        return web.json_response({"ok": True, "admin": True, **admin.summary(state, scanner),
-                                  "min": float(state["min"]), "bank": float(state["bank"]),
-                                  "books_on": len(on), "books_total": len(scanner.books),
-                                  "last_scan": scanner.last_scan.get("at")})
+        out = admin_payload()
+        if r.query.get("ui") == "1":
+            out["ui"] = admin_ui()
+        return web.json_response(out)
+
+    def _flag(v) -> bool:
+        if isinstance(v, bool):
+            return v
+        if str(v).lower() in ("1", "true", "on", "yes"):
+            return True
+        if str(v).lower() in ("0", "false", "off", "no"):
+            return False
+        raise ValueError("on must be true or false")
+
+    async def admin_act(r):
+        """POST /api/admin/<action>: one owner action, the same functions the bot's /admin uses (adminops)."""
+        if not owner(r):
+            return web.json_response({"ok": False, "error": "private"}, status=403)
+        import adminops
+        act = r.match_info["action"]
+        try:
+            b = await r.json()
+            if not isinstance(b, dict):
+                raise ValueError
+        except (ValueError, json.JSONDecodeError):
+            b = {}
+        extra, msg = {}, "Saved"
+        try:
+            if act == "review":
+                d, sent = await adminops.review(state, scanner, b.get("num"), str(b.get("action")),
+                                                publish_hook=publish_hook, src="app")
+                msg = (f"Published, sent to {sent or 0} member{'s' if (sent or 0) != 1 else ''}"
+                       if b.get("action") == "publish" else "Skipped")
+            elif act == "grant":
+                until = await adminops.grant(bot, state, b.get("user_id"), b.get("days"), src="app")
+                msg = f"Access until {fmt.wat(datetime.fromtimestamp(until, timezone.utc))}"
+            elif act == "revoke":
+                adminops.revoke(state, b.get("user_id"), src="app")
+                msg = "Access removed"
+            elif act == "member_payments":
+                uid = str(b.get("user_id") or "")
+                extra = {"stars": adminops.payments_json(state, uid), "usdt": adminops.usdt_json(state, uid)}
+                return web.json_response({"ok": True, **extra})
+            elif act == "refund":
+                if bot is None:
+                    raise ValueError("the bot is not running")
+                e = await adminops.refund(bot, state, str(b.get("charge") or ""), src="app")
+                msg = f"Refunded {e['amount']} Stars"
+            elif act == "price":
+                adminops.set_price(state, str(b.get("plan")), b.get("stars"), src="app")
+            elif act == "promo":
+                v = b.get("stars")
+                adminops.set_promo(state, str(b.get("plan")), None if v in (None, "", "off") else v, src="app")
+            elif act == "promo_off":
+                adminops.promo_off(state, src="app")
+            elif act == "loyalty":
+                if "stars" in b:
+                    adminops.set_loyalty(state, b.get("stars"), src="app")
+                if "on" in b:
+                    adminops.set_loyalty_on(state, _flag(b.get("on")), src="app")
+            elif act == "usdt":
+                adminops.set_usdt(state, _flag(b.get("on")), src="app")
+            elif act in ("wd_approve", "wd_paid", "wd_reject"):
+                kind = {"wd_approve": "approve", "wd_paid": "paid", "wd_reject": "reject"}[act]
+                await adminops.withdrawal(bot, state, b.get("user_id"), kind, src="app")
+                msg = {"wd_approve": "Approved", "wd_paid": "Marked paid", "wd_reject": "Rejected"}[act]
+            elif act == "min":
+                adminops.set_min(state, b.get("value"), src="app")
+            elif act == "bank":
+                adminops.set_bank(state, b.get("value"), src="app")
+            elif act == "alerts":
+                adminops.set_alerts(state, _flag(b.get("on")), src="app")
+            elif act == "book":
+                on = adminops.toggle_book(state, str(b.get("name") or ""), src="app")
+                msg = f"{b.get('name')} {'on' if on else 'off'}"
+            elif act == "broadcast_preview":
+                t = adminops.check_text(b.get("text"))
+                n = len(adminops.broadcast_targets(state, str(b.get("audience"))))
+                return web.json_response({"ok": True, "n": n, "text": t, "audience": b.get("audience")})
+            elif act == "broadcast_send":
+                if b.get("confirm") is not True:
+                    raise ValueError("confirm first")
+                extra = await adminops.broadcast(bot, state, b.get("text"), str(b.get("audience")),
+                                                 int(b.get("n", -1)), src="app")
+                msg = f"Sent to {extra['sent']} of {extra['total']}"
+            else:
+                return web.json_response({"ok": False, "error": "unknown action"}, status=404)
+        except LookupError as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=404)
+        except (ValueError, TypeError) as e:
+            if act not in ("review", "refund"):
+                adminops.record(state, "app", act, str(e)[:120], ok=False)
+            return web.json_response({"ok": False, "error": str(e)[:200]}, status=409)
+        except Exception as e:  # noqa: BLE001 - e.g. Telegram refused a refund
+            log.warning("admin action %s failed: %s", act, type(e).__name__)
+            if act != "refund":
+                adminops.record(state, "app", act, type(e).__name__, ok=False)
+            return web.json_response({"ok": False, "error": str(e)[:200] or type(e).__name__}, status=502)
+        await state.save()
+        return web.json_response(dict(admin_payload(), msg=msg, result=extra))
 
     async def set_bank(r):
         if not owner(r):
@@ -383,28 +513,21 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
         """Owner publishes a deal to members, or skips it."""
         if not owner(r):
             return web.json_response({"ok": False, "error": "private"}, status=403)
+        import adminops
         try:
             body = await r.json()
             num, action = int(body.get("num")), str(body.get("action"))
         except (ValueError, TypeError, json.JSONDecodeError):
             return web.json_response({"ok": False, "error": "bad request"}, status=400)
-        d = next((x for x in scanner.deals if x.num == num), None)
-        if d is None or action not in ("publish", "skip"):
-            return web.json_response({"ok": False, "error": "deal not found"}, status=404)
         try:
-            if action == "publish":
-                plays.publish(state, d, scanner)
-            else:
-                plays.skip(state, d)
+            _, sent = await adminops.review(state, scanner, num, action, publish_hook=publish_hook, src="app")
+        except LookupError as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=404)
         except ValueError as e:
             return web.json_response({"ok": False, "error": str(e)}, status=409)
-        await state.save()
         out = payload()
-        if action == "publish" and publish_hook:
-            try:
-                out["sent"] = await publish_hook(d)
-            except Exception as e:  # noqa: BLE001
-                log.warning("publish push failed: %s", type(e).__name__)
+        if sent is not None:
+            out["sent"] = sent
         return web.json_response(out)
 
     async def stars_terms(r):
@@ -447,6 +570,7 @@ def routes(w: web.Application, state, scanner, run_scan, get_username=None, publ
     w.router.add_post("/api/stars/invoice", stars_invoice)
     w.router.add_post("/api/review", review)
     w.router.add_get("/api/admin", admin_h)
+    w.router.add_post("/api/admin/{action}", admin_act)
     w.router.add_get("/api/preview", preview_h)
     w.router.add_post("/api/bets/slips", bet_slips)
     w.router.add_post("/api/bets/import", bet_import)

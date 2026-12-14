@@ -179,8 +179,9 @@ def test_admin_button_opens_admin_tab_via_query(monkeypatch):
     assert admin.app_url("admin") == "https://x.example/app?tab=admin" and "#" not in admin.app_url("admin")
     assert admin.app_url() == "https://x.example/app"
     html = miniapp.page_html()
-    assert 'URLSearchParams(location.search).get("tab")' in html and 'id="admin"' in html
-    assert 'location.hash' in html and 'api("/api/admin")' in html
+    assert 'URLSearchParams(location.search).get("tab")' in html and 'location.hash' in html
+    assert 'api("/api/admin?ui=1")' in html                       # the panel arrives only in that owner answer
+    assert 'TAB === "admin"' in miniapp.admin_ui()["js"]
 
 
 def test_admin_api_is_owner_only(monkeypatch):

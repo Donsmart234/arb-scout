@@ -29,6 +29,10 @@ DEFAULTS = {"bank": config.BANK_NGN, "min": config.MIN_MARGIN, "cbank": config.C
             "crypto": config.CRYPTO_ON, "nft": config.NFT_ON, "sent": {}, "pin_id": None,
             "list_msg": None, "scan_msg": None, "bets": [], "subs": {}, "payinfo": "", "refs": {}, "plays": {},
             "min_v": 1}
+# Keys saved with the state but without a default above (their modules build them on first use). Without this
+# list a restart dropped them: Stars charges and prices, loyalty, USDT toggle/address, books switched off, the
+# admin log and the alerts switch.
+EXTRA_KEYS = ("stars", "usdt_on", "loyalty", "books_off", "pay", "pay_addr", "plans", "admin_log", "alerts_on")
 # min_v: version of the saved minimum margin. Saved state from before v1 (2% era) is moved to MIN_MARGIN_V1 once.
 MIN_V = 1
 MIN_MARGIN_V1 = 1.0
@@ -78,7 +82,7 @@ class State:
         return MARKER + "\n" + json.dumps(self.plain(), separators=(",", ":"))
 
     def load_dict(self, d: dict):
-        for k in DEFAULTS:
+        for k in (*DEFAULTS, *EXTRA_KEYS):
             if k in d and k != "pin_id":
                 self.data[k] = d[k]
         self.migrate(d)

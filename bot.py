@@ -239,7 +239,8 @@ async def run_and_alert(bot, state, scanner, announce_chat=None, progress=None) 
              if d.margin >= (float(state["min"]) if d.kind in ("sport", "boost") else d.margin)
              and should_alert(state["sent"], d.key, d.margin)]
     sent = 0
-    if fresh:
+    import adminops
+    if fresh and adminops.alerts_on(state):
         try:
             n = len(fresh)
             await send_deal_list(bot, state, scanner, fresh, state.owner,
@@ -524,17 +525,18 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await send_deal(ctx.bot, state, scanner, deal, q.message.chat_id, q.message.message_id)
         return
     if kind in ("pub", "skip"):
+        import adminops
+
+        async def hook(d):
+            return await subs.on_published(ctx.bot, state, scanner, d)
         try:
-            if kind == "pub":
-                plays.publish(state, deal, scanner)
-            else:
-                plays.skip(state, deal)
-        except ValueError as e:
+            _, n = await adminops.review(state, scanner, deal.num, "publish" if kind == "pub" else "skip",
+                                         publish_hook=hook, src="bot")
+        except (ValueError, LookupError) as e:
             await q.answer(str(e)[:190], show_alert=True)
             return
-        await state.save()
         if kind == "pub":
-            n = await subs.on_published(ctx.bot, state, scanner, deal)
+            n = n or 0
             await q.answer(f"Published · sent to {n} member{'s' if n != 1 else ''}")
         else:
             await q.answer("Skipped")
@@ -696,7 +698,7 @@ async def price_cmd(update, ctx):
         else:
             if len(a) != 2:
                 raise ValueError("use /price 2weeks 540 or /price monthly 2160 (Stars)")
-            stars.set_price(state, a[0], a[1])
+            __import__("adminops").set_price(state, a[0], a[1], src="bot")
     except ValueError as e:
         await update.effective_message.reply_text(f"{esc(str(e))}\n\n" + plans_text(state), **HTML)
         return
@@ -714,10 +716,15 @@ async def promo_cmd(update, ctx):
     if a[:1] == ["usdt"]:
         mod, a = pay, a[1:]
     conv = (lambda v: float(v)) if mod is pay else (lambda v: v)
+    import adminops
     try:
-        if a == ["off"]:
+        if a == ["off"] and mod is stars:
+            adminops.promo_off(state, src="bot")
+        elif a == ["off"]:
             for k in mod.PLAN_ORDER:
                 mod.set_promo(state, k, None)
+        elif len(a) == 2 and mod is stars:
+            adminops.set_promo(state, a[0], None if a[1] == "off" else a[1], src="bot")
         elif len(a) == 2 and a[1] == "off":
             mod.set_promo(state, a[0], None)
         elif len(a) == 2:
@@ -747,8 +754,8 @@ async def loyalty_cmd(update, ctx):
                 raise ValueError("use /loyalty usdt 1")
             ly.update(off=v)
         elif a:
-            stars.set_loyalty(state, a[0])
-            ly["on"] = stars.loyalty_off(state) > 0
+            __import__("adminops").set_loyalty(state, a[0], src="bot")
+            ly = pay.loyalty(state)
     except ValueError as e:
         await update.effective_message.reply_text(f"{esc(str(e))}. Use /loyalty 75, /loyalty on or /loyalty off.")
         return
@@ -769,8 +776,9 @@ async def refund_cmd(update, ctx):
         await update.effective_message.reply_text("Use <code>/refund charge_id</code>.\n\n<b>Recent Stars payments</b>\n"
                                                   + ("\n".join(rows) or "None yet."), **HTML)
         return
+    import adminops
     try:
-        e = await subs.refund(ctx.bot, state, a[0])
+        e = await adminops.refund(ctx.bot, state, a[0], src="bot")
     except Exception as ex:  # noqa: BLE001
         await update.effective_message.reply_text(f"Not refunded: {esc(str(ex)[:200])}.", **HTML)
         return
@@ -787,7 +795,8 @@ async def usdt_cmd(update, ctx):
     state, _ = ctx_objs(ctx)
     a = [x.lower() for x in (ctx.args or [])]
     if a and a[0] in ("on", "off"):
-        state.data["usdt_on"] = a[0] == "on"
+        import adminops
+        adminops.set_usdt(state, a[0] == "on", src="bot")
         await state.save()
     on = stars.usdt_on(state)
     await update.effective_message.reply_text(
@@ -886,7 +895,8 @@ async def grant_cmd(update, ctx):
         return
     days = _num(a[1]) if len(a) > 1 else subs.PERIOD_DAYS
     days = days if days and 0 < days <= 366 else subs.PERIOD_DAYS
-    until = await subs.grant(state, int(a[0]), days)
+    import adminops
+    until = await adminops.grant(None, state, int(a[0]), days, src="bot", notify=False)
     await update.effective_message.reply_text(f"Access for <code>{a[0]}</code> until {subs.until_text(until)}.", **HTML)
     try:
         await ctx.bot.send_message(int(a[0]), f"<b>You're in.</b> Access until <b>{subs.until_text(until)}</b>. "
@@ -900,12 +910,12 @@ async def revoke_cmd(update, ctx):
         return
     state, _ = ctx_objs(ctx)
     a = ctx.args or []
-    s = subs.subs(state).get(a[0]) if a else None
-    if not s:
+    import adminops
+    try:
+        adminops.revoke(state, a[0] if a else "", src="bot")
+    except ValueError:
         await update.effective_message.reply_text("Use <code>/revoke chat_id</code>. /subs lists ids.", **HTML)
         return
-    s["until"] = 0
-    s["pending"] = 0
     await state.save()
     await update.effective_message.reply_text(f"Access removed for <code>{esc(a[0])}</code>.", **HTML)
 
